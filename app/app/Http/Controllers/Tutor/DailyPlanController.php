@@ -33,7 +33,7 @@ class DailyPlanController extends Controller
             abort(404);
         }
 
-        $date = $filters['date'] ?? today()->toDateString();
+        $date = $filters['date'] ?? now('Asia/Jakarta')->toDateString();
         $plan = $selectedClass?->dailyPlans()
             ->whereDate('plan_date', $date)
             ->with(['materials.material', 'materials.completions'])

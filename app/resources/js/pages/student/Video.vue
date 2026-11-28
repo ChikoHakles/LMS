@@ -86,7 +86,7 @@ function markComplete(): void {
                             class="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60"
                             @click="markComplete"
                         >
-                            <Check class="size-4" aria-hidden="true" /> {{ material.completed ? 'Sudah selesai' : 'Tandai selesai' }}
+                            <Check class="size-4" aria-hidden="true" /> {{ material.completed ? 'Sudah selesai' : 'Tandai selesai menonton' }}
                         </button>
                         <Link
                             :href="route('student.daily-rhythm')"

@@ -13,7 +13,7 @@ type SavedSession = { sessionId: string; assignmentId: number; lastSequence: num
 
 const STORAGE_KEY = 'ruang-active-study-session';
 const HEARTBEAT_INTERVAL_MS = 15_000;
-const IDLE_TIMEOUT_MS = 60_000;
+const IDLE_TIMEOUT_MS = 45_000;
 
 export function useStudyTimer(context: StudyTimerContext) {
     const dailySeconds = ref(0);

@@ -17,7 +17,7 @@ class MaterialCompletionController extends Controller
         $assignment->load(['plan.learningClass.students', 'material']);
         abort_unless(in_array($assignment->type, [Material::TYPE_ARTICLE, Material::TYPE_VIDEO], true), 404);
         abort_unless($assignment->material->type === $assignment->type && $assignment->material->isPublished(), 404);
-        abort_unless($assignment->plan->plan_date->toDateString() <= today()->toDateString(), 403);
+        abort_unless($assignment->plan->plan_date->toDateString() <= now('Asia/Jakarta')->toDateString(), 403);
         abort_unless($assignment->plan->learningClass->students->contains('id', $student->getKey()), 403);
 
         DB::transaction(function () use ($student, $assignment): void {

@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import UserAccountActions from '@/components/admin/UserAccountActions.vue';
-import { Link } from '@inertiajs/vue3';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Link, router } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
 
-defineProps<{
+const props = defineProps<{
     users: {
         data: Array<{
             id: number;
@@ -21,7 +24,40 @@ defineProps<{
         last_page: number;
         total: number;
     };
+    search?: string;
 }>();
+
+const searchQuery = ref(props.search ?? '');
+const hasActiveSearch = computed(() => Boolean(props.search?.trim()));
+
+watch(
+    () => props.search,
+    (value) => {
+        searchQuery.value = value ?? '';
+    },
+);
+
+function submitSearch(): void {
+    const trimmed = searchQuery.value.trim();
+    router.get(route('admin.users.index'), trimmed ? { search: trimmed } : {}, {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+    });
+}
+
+function resetSearch(): void {
+    searchQuery.value = '';
+    router.get(
+        route('admin.users.index'),
+        {},
+        {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        },
+    );
+}
 
 const roleLabels: Record<string, string> = {
     admin: 'Administrator',
@@ -32,11 +68,17 @@ const roleLabels: Record<string, string> = {
 
 <template>
     <section class="overflow-hidden rounded-xl border border-border bg-card shadow-sm" aria-labelledby="users-heading">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4 sm:px-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
             <div>
                 <h2 id="users-heading" class="text-lg font-semibold text-card-foreground">Daftar akun</h2>
                 <p class="mt-1 text-sm text-muted-foreground">{{ users.total }} akun terdaftar</p>
             </div>
+            <form class="flex w-full flex-wrap items-center gap-2 sm:w-auto" role="search" @submit.prevent="submitSearch">
+                <label for="admin-user-search" class="sr-only">Cari nama atau email</label>
+                <Input id="admin-user-search" v-model="searchQuery" type="search" placeholder="Cari nama atau email..." class="w-full sm:w-64" />
+                <Button type="submit" variant="outline">Cari</Button>
+                <Button v-if="hasActiveSearch || searchQuery.trim()" type="button" variant="ghost" @click="resetSearch">Reset</Button>
+            </form>
         </div>
 
         <div v-if="users.data.length" class="overflow-x-auto">
@@ -77,8 +119,12 @@ const roleLabels: Record<string, string> = {
         </div>
 
         <div v-else class="px-5 py-12 text-center sm:px-6">
-            <p class="font-medium text-card-foreground">Belum ada akun</p>
-            <p class="mt-1 text-sm text-muted-foreground">Akun baru akan muncul setelah dibuat.</p>
+            <p class="font-medium text-card-foreground">
+                {{ hasActiveSearch ? 'Tidak ada akun yang cocok dengan pencarian.' : 'Belum ada akun' }}
+            </p>
+            <p class="mt-1 text-sm text-muted-foreground">
+                {{ hasActiveSearch ? 'Coba kata kunci lain atau klik Reset untuk menampilkan semua akun.' : 'Akun baru akan muncul setelah dibuat.' }}
+            </p>
         </div>
 
         <nav
@@ -101,8 +147,9 @@ const roleLabels: Record<string, string> = {
                         !link.url ? 'pointer-events-none opacity-50' : '',
                     ]"
                     class="rounded-md border px-3 py-1.5 text-sm"
-                    v-html="link.label"
-                />
+                >
+                    <span v-html="link.label" />
+                </Link>
             </div>
         </nav>
     </section>

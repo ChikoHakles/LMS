@@ -33,7 +33,9 @@ class MaterialController extends Controller
     public function show(Request $request, Material $material): Response
     {
         Gate::authorize('view', $material);
+        $todayJakarta = now('Asia/Jakarta')->toDateString();
         $assignment = null;
+
         if ($request->query('assignment') !== null) {
             $assignmentId = filter_var($request->query('assignment'), FILTER_VALIDATE_INT);
             abort_unless($assignmentId !== false, 404);
@@ -42,7 +44,21 @@ class MaterialController extends Controller
                 ->where('material_id', $material->getKey())
                 ->where('type', $material->type)
                 ->whereHas('plan.learningClass.students', fn ($query) => $query->whereKey($request->user()->getKey()))
+                ->with('plan')
                 ->firstOrFail();
+            abort_unless($assignment->plan->plan_date->toDateString() <= $todayJakarta, 403);
+        } else {
+            $assignment = DailyPlanMaterial::query()
+                ->select('daily_plan_materials.*')
+                ->join('daily_plans', 'daily_plans.id', '=', 'daily_plan_materials.daily_plan_id')
+                ->where('daily_plan_materials.material_id', $material->getKey())
+                ->where('daily_plan_materials.type', $material->type)
+                ->whereDate('daily_plans.plan_date', '<=', $todayJakarta)
+                ->whereHas('plan.learningClass.students', fn ($query) => $query->whereKey($request->user()->getKey()))
+                ->orderByDesc('daily_plans.plan_date')
+                ->orderByDesc('daily_plan_materials.id')
+                ->with('plan')
+                ->first();
         }
 
         if ($material->type === Material::TYPE_VIDEO) {

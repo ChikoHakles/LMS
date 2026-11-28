@@ -75,7 +75,7 @@ const breadcrumbs: BreadcrumbItem[] = [
                     class="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-60"
                     @click="markComplete"
                 >
-                    <Check class="size-4" aria-hidden="true" /> {{ completed ? 'Sudah selesai' : 'Tandai selesai' }}
+                    <Check class="size-4" aria-hidden="true" /> {{ completed ? 'Sudah selesai' : 'Tandai selesai membaca' }}
                 </button>
                 <span v-if="completion.errors.assignment" role="alert" class="text-sm text-destructive">{{ completion.errors.assignment }}</span>
             </div>

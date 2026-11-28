@@ -10,7 +10,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem, SharedData } from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { ArrowLeft, Check, Send } from 'lucide-vue-next';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 
 type Question = {
     id: number;
@@ -57,9 +57,44 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
-function submitQuiz(): void {
-    if (!window.confirm('Kirim jawaban kuis sekarang? Kuis hanya dapat dikirim satu kali.')) return;
-    form.post(route('student.quizzes.submit', { material: props.material.id }), { preserveScroll: true });
+const confirmingSubmit = ref(false);
+const activeQuestionIndex = ref<number | null>(null);
+
+function isQuestionAnswered(index: number): boolean {
+    const question = props.questions[index];
+    const answer = form.answers[index];
+    if (!question || !answer) return false;
+    return question.type === 'choice' ? answer.choice_id !== null : answer.response.trim().length > 0;
+}
+
+const answeredCount = computed(() => props.questions.filter((_, index) => isQuestionAnswered(index)).length);
+
+function jumpToQuestion(index: number): void {
+    activeQuestionIndex.value = index;
+    const element = document.getElementById(`soal-${index + 1}`);
+    if (!element) return;
+    element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    element.focus({ preventScroll: true });
+}
+
+function requestSubmitQuiz(): void {
+    confirmingSubmit.value = true;
+}
+
+function cancelSubmitQuiz(): void {
+    confirmingSubmit.value = false;
+}
+
+function confirmSubmitQuiz(): void {
+    form.post(route('student.quizzes.submit', { material: props.material.id }), {
+        preserveScroll: true,
+        onError: () => {
+            confirmingSubmit.value = false;
+        },
+        onFinish: () => {
+            confirmingSubmit.value = false;
+        },
+    });
 }
 
 function answerFor(questionId: number) {
@@ -154,7 +189,39 @@ function answerFor(questionId: number) {
                 <div v-if="errors.answers" role="alert" class="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
                     {{ errors.answers }}
                 </div>
-                <RuangCard v-for="(question, index) in questions" :key="question.id" class="space-y-4 p-5 sm:p-6">
+                <RuangCard v-if="questions.length > 0" class="p-4 sm:p-5">
+                    <nav aria-label="Navigasi nomor soal" class="space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <p class="text-sm font-semibold text-foreground">Navigasi nomor soal</p>
+                            <p class="text-xs text-muted-foreground">{{ answeredCount }} dari {{ questions.length }} soal terjawab</p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button
+                                v-for="(question, index) in questions"
+                                :key="question.id"
+                                type="button"
+                                :aria-label="`Soal ${index + 1}, ${isQuestionAnswered(index) ? 'sudah dijawab' : 'belum dijawab'}`"
+                                :aria-current="activeQuestionIndex === index ? 'location' : undefined"
+                                :class="
+                                    isQuestionAnswered(index)
+                                        ? 'border-primary bg-primary text-primary-foreground'
+                                        : 'border-border bg-card text-foreground hover:bg-muted'
+                                "
+                                class="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                @click="jumpToQuestion(index)"
+                            >
+                                {{ index + 1 }}
+                            </button>
+                        </div>
+                    </nav>
+                </RuangCard>
+                <RuangCard
+                    v-for="(question, index) in questions"
+                    :id="`soal-${index + 1}`"
+                    :key="question.id"
+                    tabindex="-1"
+                    class="scroll-mt-24 space-y-4 p-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-6"
+                >
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <h2 class="font-semibold">Soal {{ index + 1 }}</h2>
                         <RuangBadge variant="muted"
@@ -178,14 +245,47 @@ function answerFor(questionId: number) {
                         :error="errors[`answers.${index}.response`]"
                     />
                 </RuangCard>
-                <div class="flex flex-wrap items-center justify-between gap-3">
+                <RuangCard
+                    v-if="canSubmit && confirmingSubmit"
+                    role="alertdialog"
+                    aria-labelledby="quiz-submit-confirm-title"
+                    aria-describedby="quiz-submit-confirm-desc"
+                    class="space-y-4 border-primary/40 bg-primary/5 p-5"
+                >
+                    <div class="space-y-1">
+                        <h2 id="quiz-submit-confirm-title" class="text-base font-semibold text-foreground">Konfirmasi pengiriman kuis</h2>
+                        <p id="quiz-submit-confirm-desc" class="text-sm leading-6 text-muted-foreground">
+                            Kuis hanya dapat dikirim satu kali dan jawaban tidak dapat diubah setelah dikirim. Pastikan seluruh jawaban sudah kamu
+                            periksa.
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-end gap-3">
+                        <button
+                            type="button"
+                            :disabled="form.processing"
+                            class="inline-flex items-center justify-center rounded-lg border border-border bg-background px-4 py-2.5 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
+                            @click="cancelSubmitQuiz"
+                        >
+                            Periksa lagi
+                        </button>
+                        <button
+                            type="button"
+                            :disabled="form.processing"
+                            class="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+                            @click="confirmSubmitQuiz"
+                        >
+                            <Send class="size-4" aria-hidden="true" /> {{ form.processing ? 'Mengirim…' : 'Ya, kirim sekarang' }}
+                        </button>
+                    </div>
+                </RuangCard>
+                <div v-else class="flex flex-wrap items-center justify-between gap-3">
                     <p class="text-sm text-muted-foreground">Periksa semua jawaban sebelum mengirim. Pengiriman hanya tersedia satu kali.</p>
                     <button
                         v-if="canSubmit"
                         type="button"
                         :disabled="form.processing"
                         class="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50"
-                        @click="submitQuiz"
+                        @click="requestSubmitQuiz"
                     >
                         <Send class="size-4" aria-hidden="true" /> {{ form.processing ? 'Mengirim…' : 'Kirim kuis' }}
                     </button>

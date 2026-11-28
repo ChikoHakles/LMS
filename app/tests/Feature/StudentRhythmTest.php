@@ -145,6 +145,71 @@ class StudentRhythmTest extends TestCase
         $this->get(route('student.quizzes.show', ['material' => $quiz->id, 'assignment' => $staleSlot->id], absolute: false))->assertNotFound();
     }
 
+    public function test_opening_materials_without_assignment_auto_resolves_todays_slot_and_timer_context(): void
+    {
+        $tutor = $this->userWithRole(User::ROLE_TUTOR);
+        $student = $this->userWithRole(User::ROLE_STUDENT);
+        $class = $this->classFor($tutor, $student);
+        $todayJakarta = now('Asia/Jakarta')->toDateString();
+
+        $article = $this->publishedMaterial($tutor, Material::TYPE_ARTICLE, 'Artikel otomatis');
+        $video = $tutor->materials()->create([
+            'type' => Material::TYPE_VIDEO,
+            'title' => 'Video otomatis',
+            'status' => Material::STATUS_PUBLISHED,
+            'published_at' => now(),
+            'youtube_video_id' => 'dQw4w9WgXcQ',
+        ]);
+
+        $todayPlan = $this->planFor($class, $tutor, $todayJakarta);
+        $articleSlot = $this->slotFor($todayPlan, $tutor, $article, Material::TYPE_ARTICLE, 1);
+        $videoSlot = $this->slotFor($todayPlan, $tutor, $video, Material::TYPE_VIDEO, 2);
+
+        $this->actingAs($student);
+
+        $this->get(route('student.materials.show', $article, absolute: false))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('materials/Show', false)
+                ->where('assignmentId', $articleSlot->id)
+                ->where('timerContext.assignmentId', $articleSlot->id));
+
+        $this->get(route('student.materials.show', $video, absolute: false))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('student/Video', false)
+                ->where('material.assignmentId', $videoSlot->id)
+                ->where('timerContext.assignmentId', $videoSlot->id));
+    }
+
+    public function test_opening_future_dated_assignment_returns_forbidden_for_article_and_video(): void
+    {
+        $tutor = $this->userWithRole(User::ROLE_TUTOR);
+        $student = $this->userWithRole(User::ROLE_STUDENT);
+        $class = $this->classFor($tutor, $student);
+        $tomorrowJakarta = now('Asia/Jakarta')->addDay()->toDateString();
+
+        $article = $this->publishedMaterial($tutor, Material::TYPE_ARTICLE, 'Artikel besok');
+        $video = $tutor->materials()->create([
+            'type' => Material::TYPE_VIDEO,
+            'title' => 'Video besok',
+            'status' => Material::STATUS_PUBLISHED,
+            'published_at' => now(),
+            'youtube_video_id' => 'dQw4w9WgXcQ',
+        ]);
+
+        $futurePlan = $this->planFor($class, $tutor, $tomorrowJakarta);
+        $articleSlot = $this->slotFor($futurePlan, $tutor, $article, Material::TYPE_ARTICLE, 1);
+        $videoSlot = $this->slotFor($futurePlan, $tutor, $video, Material::TYPE_VIDEO, 2);
+
+        $this->actingAs($student);
+
+        $this->get(route('student.materials.show', ['material' => $article->id, 'assignment' => $articleSlot->id], absolute: false))
+            ->assertForbidden();
+        $this->get(route('student.materials.show', ['material' => $video->id, 'assignment' => $videoSlot->id], absolute: false))
+            ->assertForbidden();
+    }
+
     private function classFor(User $tutor, ?User $student = null): LearningClass
     {
         $class = $tutor->tutorClasses()->create(['name' => 'Kelas '.$tutor->id.' '.uniqid()]);

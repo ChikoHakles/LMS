@@ -7,7 +7,7 @@ defineProps<{ questionId: number; error?: string }>();
 
 <template>
     <div>
-        <label :for="`essay-answer-${questionId}`" class="mb-2 block text-sm font-semibold">Jawaban esai</label>
+        <label :for="`essay-answer-${questionId}`" class="mb-2 block text-sm font-semibold text-foreground">Jawaban esai</label>
         <LatexEditor
             :id="`essay-answer-${questionId}`"
             v-model="model"

@@ -39,7 +39,7 @@ class DailyRhythmController extends Controller
             abort(404);
         }
 
-        $date = $filters['date'] ?? today()->toDateString();
+        $date = $filters['date'] ?? now('Asia/Jakarta')->toDateString();
         $logs = PrayerLog::query()->where('user_id', $student->getKey())->whereDate('prayer_date', $date)
             ->pluck('completed', 'prayer');
         $plan = $selectedClass

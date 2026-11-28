@@ -25,7 +25,8 @@ class PasswordResetTest extends TestCase
 
         $user = User::factory()->create();
 
-        $this->post('/forgot-password', ['email' => $user->email]);
+        $this->post('/forgot-password', ['email' => $user->email])
+            ->assertSessionHas('status', 'Tautan pengaturan ulang kata sandi akan dikirim jika akun terdaftar.');
 
         Notification::assertSentTo($user, ResetPassword::class);
     }

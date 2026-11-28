@@ -56,7 +56,7 @@ class QuizController extends Controller
                 'date' => $date,
                 'questionCount' => $assignment->material->quizQuestions->count(),
                 'totalPoints' => $assignment->material->quizQuestions->sum('points'),
-                'available' => $date <= today()->toDateString(),
+                'available' => $date <= now('Asia/Jakarta')->toDateString(),
                 'status' => $attempt?->status,
                 'score' => $attempt?->status === QuizAttempt::STATUS_COMPLETED ? $attempt->score : null,
                 'href' => route('student.quizzes.show', [
@@ -105,7 +105,7 @@ class QuizController extends Controller
         return Inertia::render('student/Quiz', [
             'material' => $material->only(['id', 'type', 'title', 'summary', 'published_at']),
             'assignmentId' => $assignment?->getKey(),
-            'canSubmit' => ! $assignment || $assignment->plan->plan_date->toDateString() <= today()->toDateString(),
+            'canSubmit' => ! $assignment || $assignment->plan->plan_date->toDateString() <= now('Asia/Jakarta')->toDateString(),
             'timerContext' => StudyTimerContext::forAssignment($assignment),
             'planContext' => $assignment ? [
                 'classId' => $assignment->plan()->value('class_id'),
@@ -150,7 +150,7 @@ class QuizController extends Controller
                     ->whereHas('plan.learningClass.students', fn ($query) => $query->whereKey($student->getKey()))
                     ->with('plan')
                     ->firstOrFail();
-                abort_unless($assignment->plan->plan_date->toDateString() <= today()->toDateString(), 403);
+                abort_unless($assignment->plan->plan_date->toDateString() <= now('Asia/Jakarta')->toDateString(), 403);
             }
 
             $existingAttempt = $lockedMaterial->attempts()->where('student_id', $student->getKey())

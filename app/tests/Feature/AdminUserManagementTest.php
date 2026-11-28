@@ -123,6 +123,77 @@ class AdminUserManagementTest extends TestCase
         $this->assertTrue(Hash::check('Local Seed Passphrase 234!', $admin->password));
     }
 
+    public function test_admin_can_search_users_by_name_and_email_with_safe_wildcard_escaping(): void
+    {
+        $admin = $this->userWithRole(User::ROLE_ADMIN);
+        $budi = User::factory()->create([
+            'name' => 'Budi Santoso',
+            'email' => 'budi.santoso@example.com',
+        ]);
+        $siti = User::factory()->create([
+            'name' => 'Siti Rahma',
+            'email' => 'siti.rahma@school.test',
+        ]);
+        $literalPercent = User::factory()->create([
+            'name' => 'Diskon 100% Murid',
+            'email' => 'murid_khusus@example.com',
+        ]);
+
+        $this->actingAs($admin);
+
+        // Search by name
+        $this->get(route('admin.users.index', ['search' => 'Budi'], absolute: false))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('admin/Users')
+                ->where('filters.search', 'Budi')
+                ->has('users.data', 1)
+                ->where('users.data.0.id', $budi->id));
+
+        // Search by email
+        $this->get(route('admin.users.index', ['search' => 'school.test'], absolute: false))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('admin/Users')
+                ->where('filters.search', 'school.test')
+                ->has('users.data', 1)
+                ->where('users.data.0.id', $siti->id));
+
+        // No-match search
+        $this->get(route('admin.users.index', ['search' => 'tidak-ada-pengguna'], absolute: false))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('admin/Users')
+                ->where('filters.search', 'tidak-ada-pengguna')
+                ->has('users.data', 0));
+
+        // Whitespace-only search returns all users with trimmed empty filter
+        $this->get(route('admin.users.index', ['search' => '   '], absolute: false))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('admin/Users')
+                ->where('filters.search', '')
+                ->has('users.data', 4));
+
+        // Wildcard '%' is escaped and matches only literal '%'
+        $this->get(route('admin.users.index', ['search' => '%'], absolute: false))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('admin/Users')
+                ->where('filters.search', '%')
+                ->has('users.data', 1)
+                ->where('users.data.0.id', $literalPercent->id));
+
+        // Wildcard '_' is escaped and matches only literal '_'
+        $this->get(route('admin.users.index', ['search' => 'murid_khusus'], absolute: false))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('admin/Users')
+                ->where('filters.search', 'murid_khusus')
+                ->has('users.data', 1)
+                ->where('users.data.0.id', $literalPercent->id));
+    }
+
     private function userWithRole(string $role): User
     {
         $user = User::factory()->create();

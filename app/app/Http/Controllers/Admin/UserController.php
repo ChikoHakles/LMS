@@ -8,20 +8,42 @@ use App\Http\Requests\Admin\StoreUserRequest;
 use App\Http\Requests\Admin\UpdateUserStatusRequest;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class UserController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $search = trim((string) ($validated['search'] ?? ''));
+
+        $usersQuery = User::query()
+            ->select(['id', 'name', 'email', 'role', 'status', 'created_at']);
+
+        if ($search !== '') {
+            $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search);
+            $pattern = '%'.$escaped.'%';
+
+            $usersQuery->where(function ($query) use ($pattern): void {
+                $query->whereRaw("name LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("email LIKE ? ESCAPE '!'", [$pattern]);
+            });
+        }
+
         return Inertia::render('admin/Users', [
-            'users' => User::query()
-                ->select(['id', 'name', 'email', 'role', 'status', 'created_at'])
+            'users' => $usersQuery
                 ->orderBy('name')
                 ->paginate(15)
                 ->withQueryString(),
             'roles' => User::MANAGEABLE_ROLES,
+            'filters' => [
+                'search' => $search,
+            ],
         ]);
     }
 

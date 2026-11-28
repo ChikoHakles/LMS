@@ -17,6 +17,7 @@ type UserPage = {
 defineProps<{
     users: UserPage;
     roles: RuangRole[];
+    filters?: { search?: string | null };
 }>();
 
 const page = usePage<SharedData & { flash: { status?: string } }>();
@@ -46,7 +47,7 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Akun pengguna', href: route('ad
             </div>
 
             <UserCreateForm :roles="roles" />
-            <UserTable :users="users" />
+            <UserTable :users="users" :search="filters?.search ?? ''" />
         </div>
     </AppLayout>
 </template>

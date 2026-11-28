@@ -225,7 +225,7 @@ class StudySessionTest extends TestCase
             ->component('student/Quiz')
             ->where('timerContext.assignmentId', $quizSlot->id));
         $this->get(route('student.materials.show', $articleSlot->material_id, absolute: false))
-            ->assertOk()->assertInertia(fn ($page) => $page->where('timerContext', null));
+            ->assertOk()->assertInertia(fn ($page) => $page->where('timerContext.assignmentId', $articleSlot->id));
         $this->get(route('student.materials.show', ['material' => $articleSlot->material_id, 'assignment' => $previousArticleSlot->id], absolute: false))
             ->assertOk()->assertInertia(fn ($page) => $page->where('timerContext', null));
         $this->postJson(route('student.study-sessions.start', absolute: false), ['assignment_id' => $previousArticleSlot->id])
