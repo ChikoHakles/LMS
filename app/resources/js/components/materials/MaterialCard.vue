@@ -13,6 +13,7 @@ defineProps<{
         status: 'draft' | 'published';
         published_at: string | null;
         owner?: { id: number; name: string };
+        class_names?: string[];
     };
     readOnly?: boolean;
     showStudentAction?: boolean;
@@ -47,7 +48,12 @@ const categoryStyles = {
                 <component :is="icons[material.type]" class="mr-1 inline size-3.5" aria-hidden="true" />
                 {{ labels[material.type] }}
             </span>
-            <RuangBadge :variant="material.status === 'published' ? 'success' : 'muted'">{{
+            <div v-if="showStudentAction" class="flex flex-wrap justify-end gap-1.5">
+                <RuangBadge v-for="className in material.class_names ?? []" :key="className" variant="primary">
+                    {{ className }}
+                </RuangBadge>
+            </div>
+            <RuangBadge v-else :variant="material.status === 'published' ? 'success' : 'muted'">{{
                 material.status === 'published' ? 'Terbit' : 'Draf'
             }}</RuangBadge>
         </div>
@@ -72,7 +78,7 @@ const categoryStyles = {
                 <PencilLine class="size-4" aria-hidden="true" /> Edit
             </Link>
             <Link
-                v-if="!readOnly && material.type === 'article'"
+                v-if="!readOnly && (material.type === 'article' || material.type === 'video')"
                 :href="route('tutor.materials.show', { material: material.id })"
                 class="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
             >

@@ -4,7 +4,7 @@ import RuangCard from '@/components/ruang/RuangCard.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem, SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { ArrowRight, BookOpen, CalendarDays, Check, Clock3, ListTodo, NotebookPen, Sparkles } from 'lucide-vue-next';
+import { ArrowRight, BookOpen, CalendarDays, Check, Clock3, GraduationCap, ListTodo, NotebookPen, Sparkles } from 'lucide-vue-next';
 import { computed, onMounted, ref, watch } from 'vue';
 
 type MaterialItem = {
@@ -37,9 +37,12 @@ interface Props {
     deadlines: Array<{ title: string; date: string; href: string }>;
     priorities: MaterialItem[];
     prayers: string[];
+    enrolledClasses?: Array<{ id: number; name: string; tutor_name: string | null }>;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+    enrolledClasses: () => [],
+});
 const page = usePage<SharedData>();
 const firstName = computed(() => page.props.auth.user?.name?.trim().split(/\s+/)[0] || 'Teman');
 const userId = computed(() => page.props.auth.user?.id ?? 'guest');
@@ -394,6 +397,34 @@ function materialLabel(type: MaterialItem['type']): string {
                         ></textarea>
                         <p class="mt-1 text-xs text-muted-foreground">Catatan ini tersimpan di browser pada perangkat ini.</p>
                     </div>
+                </RuangCard>
+
+                <RuangCard aria-labelledby="dashboard-kelas-saya-heading" class="hover-lift p-5 transition-all sm:p-6 lg:col-span-12">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-2">
+                            <GraduationCap class="size-5 text-primary" aria-hidden="true" />
+                            <div>
+                                <p class="text-sm font-semibold text-primary">Keanggotaan</p>
+                                <h2 id="dashboard-kelas-saya-heading" class="mt-0.5 text-xl font-semibold">Kelas Saya</h2>
+                            </div>
+                        </div>
+                        <RuangBadge variant="muted">{{ enrolledClasses.length }} kelas</RuangBadge>
+                    </div>
+                    <div v-if="enrolledClasses.length" class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        <div
+                            v-for="learningClass in enrolledClasses"
+                            :key="learningClass.id"
+                            class="rounded-xl border border-border bg-background px-4 py-3"
+                        >
+                            <p class="font-semibold text-foreground">{{ learningClass.name }}</p>
+                            <p class="mt-0.5 text-xs text-muted-foreground">
+                                Tutor: {{ learningClass.tutor_name || 'Belum ditentukan' }}
+                            </p>
+                        </div>
+                    </div>
+                    <p v-else class="mt-4 rounded-xl bg-muted/50 px-4 py-5 text-sm text-muted-foreground">
+                        Kamu belum terdaftar di kelas mana pun. Hubungi tutor untuk dimasukkan ke kelas.
+                    </p>
                 </RuangCard>
             </div>
         </main>

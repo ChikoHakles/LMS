@@ -102,12 +102,38 @@ class MaterialController extends Controller
         return to_route('tutor.materials.video.edit', $material)->with('status', 'Draf video berhasil diperbarui.');
     }
 
-    public function publishVideo(Material $material): RedirectResponse
+    public function publishVideo(Request $request, Material $material): RedirectResponse
     {
         Gate::authorize('publish', $material);
         abort_unless($material->type === Material::TYPE_VIDEO, 404);
 
-        if (trim($material->title) === '' || $material->youtubeEmbedUrl() === null) {
+        if ($request->hasAny(['title', 'summary', 'youtube_url'])) {
+            $data = $request->validate([
+                'title' => ['sometimes', 'required', 'string', 'max:255'],
+                'summary' => ['sometimes', 'nullable', 'string', 'max:1000'],
+                'youtube_url' => ['sometimes', 'required', 'string', 'max:2048'],
+            ]);
+
+            if (array_key_exists('youtube_url', $data)) {
+                $videoId = YouTubeVideoUrl::extractId($data['youtube_url']);
+                if ($videoId === null) {
+                    throw ValidationException::withMessages([
+                        'youtube_url' => 'Gunakan tautan YouTube watch, youtu.be, atau Shorts yang valid.',
+                    ]);
+                }
+                $material->youtube_video_id = $videoId;
+            }
+
+            if (array_key_exists('title', $data)) {
+                $material->title = $data['title'];
+            }
+
+            if (array_key_exists('summary', $data)) {
+                $material->summary = $data['summary'];
+            }
+        }
+
+        if (trim((string) $material->title) === '' || $material->youtubeEmbedUrl() === null) {
             throw ValidationException::withMessages([
                 'youtube_url' => 'Tambahkan tautan YouTube yang valid sebelum menerbitkan video.',
             ]);
@@ -118,7 +144,7 @@ class MaterialController extends Controller
             'published_at' => now(),
         ])->save();
 
-        return to_route('tutor.materials.video.edit', $material)->with('status', 'Video berhasil diterbitkan.');
+        return to_route('tutor.materials.show', $material)->with('status', 'Video berhasil diterbitkan.');
     }
 
     public function edit(Material $material): Response
@@ -134,7 +160,16 @@ class MaterialController extends Controller
     public function show(Material $material): Response
     {
         Gate::authorize('view', $material);
-        abort_unless($material->type === Material::TYPE_ARTICLE, 404);
+        abort_unless(in_array($material->type, [Material::TYPE_ARTICLE, Material::TYPE_VIDEO], true), 404);
+
+        if ($material->type === Material::TYPE_VIDEO) {
+            return Inertia::render('materials/Show', [
+                'material' => $material->only(['id', 'type', 'title', 'summary', 'status', 'published_at', 'youtube_video_id']) + [
+                    'embedUrl' => $material->youtubeEmbedUrl(),
+                ],
+                'canEdit' => true,
+            ]);
+        }
 
         return Inertia::render('materials/Show', [
             'material' => $material->only(['id', 'type', 'title', 'summary', 'status', 'published_at', 'blocks']),
@@ -174,10 +209,25 @@ class MaterialController extends Controller
         return to_route('tutor.materials.edit', $material)->with('status', 'Draf artikel berhasil disimpan.');
     }
 
-    public function publish(Material $material): RedirectResponse
+    public function publish(Request $request, Material $material, ArticleBlockSanitizer $sanitizer): RedirectResponse
     {
         Gate::authorize('publish', $material);
         abort_unless($material->type === Material::TYPE_ARTICLE, 404);
+
+        if ($request->hasAny(['title', 'summary', 'blocks'])) {
+            $articleRequest = SaveArticleRequest::createFrom($request);
+            $articleRequest->setContainer(app())->setRedirector(app('redirect'));
+            $articleRequest->setRouteResolver($request->getRouteResolver());
+            $articleRequest->setUserResolver($request->getUserResolver());
+            $articleRequest->validateResolved();
+            $data = $articleRequest->validated();
+
+            $material->forceFill([
+                'title' => $data['title'],
+                'summary' => $data['summary'] ?? null,
+                'blocks' => $sanitizer->sanitize($data['blocks']),
+            ]);
+        }
 
         if (! $this->hasPublishableContent($material)) {
             throw ValidationException::withMessages([
@@ -190,7 +240,7 @@ class MaterialController extends Controller
             'published_at' => now(),
         ])->save();
 
-        return to_route('tutor.materials.edit', $material)->with('status', 'Artikel berhasil diterbitkan.');
+        return to_route('tutor.materials.show', $material)->with('status', 'Artikel berhasil diterbitkan.');
     }
 
     private function hasPublishableContent(Material $material): bool

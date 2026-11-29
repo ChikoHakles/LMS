@@ -24,6 +24,8 @@ class SaveQuizRequest extends FormRequest
         return [
             'title' => ['required', 'string', 'max:255'],
             'summary' => ['nullable', 'string', 'max:1000'],
+            'timer_enabled' => ['sometimes', 'boolean'],
+            'quiz_duration_minutes' => ['nullable', 'integer', 'min:1', 'max:1440'],
             'questions' => ['required', 'array', 'min:1', 'max:50'],
             'questions.*.type' => ['required', 'string', 'in:choice,essay'],
             'questions.*.prompt' => ['required', 'string', 'max:10000'],

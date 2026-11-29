@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import LatexViewer from '@/components/common/LatexViewer.vue';
+
 const model = defineModel<number | null>({ required: true });
 defineProps<{
     questionId: number;
@@ -23,7 +25,9 @@ defineProps<{
                 required
                 class="mt-0.5 border-input text-primary focus:ring-ring"
             />
-            <span class="leading-6 text-foreground">{{ choice.label }}</span>
+            <span class="leading-6 text-foreground">
+                <LatexViewer :content="choice.label" inline />
+            </span>
         </label>
         <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
     </fieldset>

@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import ConfirmBackDialog from '@/components/common/ConfirmBackDialog.vue';
+import LatexEditor from '@/components/common/LatexEditor.vue';
 import RuangBadge from '@/components/ruang/RuangBadge.vue';
 import RuangCard from '@/components/ruang/RuangCard.vue';
-import LatexEditor from '@/components/common/LatexEditor.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem, SharedData } from '@/types';
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { ArrowLeft, Eye, Play, Save, Send } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
@@ -26,6 +27,7 @@ const form = useForm({
     youtube_url: props.material?.youtube_video_id ? `https://www.youtube.com/watch?v=${props.material.youtube_video_id}` : '',
 });
 const isPublishing = ref(false);
+const showBackConfirm = ref(false);
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Pustaka materi', href: route('tutor.materials.index') },
     { title: props.material ? 'Edit video' : 'Buat Materi: Video', href: page.url },
@@ -73,7 +75,7 @@ function saveDraft(): void {
 }
 
 function publishVideo(): void {
-    if (!props.material || form.isDirty) {
+    if (!props.material) {
         saveDraft();
         return;
     }
@@ -81,7 +83,11 @@ function publishVideo(): void {
     isPublishing.value = true;
     router.patch(
         route('tutor.materials.video.publish', props.material.id),
-        {},
+        {
+            title: form.title,
+            summary: form.summary,
+            youtube_url: form.youtube_url,
+        },
         {
             preserveScroll: true,
             onError: (errors) => Object.assign(form.errors, errors),
@@ -91,6 +97,11 @@ function publishVideo(): void {
         },
     );
 }
+
+function confirmBackToLibrary(): void {
+    showBackConfirm.value = false;
+    router.visit(route('tutor.materials.index'));
+}
 </script>
 
 <template>
@@ -99,11 +110,13 @@ function publishVideo(): void {
         <div class="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
             <header class="flex flex-wrap items-end justify-between gap-4">
                 <div>
-                    <Link
-                        :href="route('tutor.materials.index')"
+                    <button
+                        type="button"
                         class="mb-4 inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
-                        ><ArrowLeft class="size-4" aria-hidden="true" /> Kembali ke pustaka</Link
+                        @click="showBackConfirm = true"
                     >
+                        <ArrowLeft class="size-4" aria-hidden="true" /> Kembali ke pustaka
+                    </button>
                     <p class="text-sm font-semibold uppercase tracking-[0.16em] text-primary">Penyunting video</p>
                     <h1 class="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{{ material ? 'Edit video' : 'Buat Materi: Video' }}</h1>
                     <p class="mt-2 text-sm leading-6 text-muted-foreground">
@@ -231,5 +244,6 @@ function publishVideo(): void {
                 </RuangCard>
             </div>
         </div>
+        <ConfirmBackDialog :open="showBackConfirm" @confirm="confirmBackToLibrary" @cancel="showBackConfirm = false" />
     </AppLayout>
 </template>

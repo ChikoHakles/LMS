@@ -65,6 +65,20 @@ function insertText(snippet: string) {
     });
 }
 
+function insertMath(snippet: string) {
+    const el = textareaRef.value;
+    if (!el || props.disabled) return;
+
+    const start = el.selectionStart;
+    const val = props.modelValue ?? '';
+    const currentLineStart = val.lastIndexOf('\n', start - 1) + 1;
+    const lineBeforeCursor = val.substring(currentLineStart, start);
+    const dollarMatches = lineBeforeCursor.match(/(?<!\\)\$/g);
+    const insideMath = Boolean(dollarMatches && dollarMatches.length % 2 === 1);
+
+    insertText(insideMath ? snippet : `$${snippet.trim()}$`);
+}
+
 function wrapSelection(prefix: string, suffix: string, defaultText = '') {
     const el = textareaRef.value;
     if (!el || props.disabled) return;
@@ -254,31 +268,31 @@ function insertLinePrefix(prefix: string, defaultText = '') {
                     </button>
                     <button
                         type="button"
-                        title="Pecahan (\frac{a}{b})"
+                        title="Pecahan ($\frac{a}{b}$)"
                         aria-label="Pecahan"
                         :disabled="disabled"
                         class="rounded px-1.5 py-0.5 font-mono text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
-                        @click="insertText('\\frac{a}{b}')"
+                        @click="insertMath('\\frac{a}{b}')"
                     >
                         a/b
                     </button>
                     <button
                         type="button"
-                        title="Akar (\sqrt{x})"
+                        title="Akar ($\sqrt{x}$)"
                         aria-label="Akar"
                         :disabled="disabled"
                         class="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
-                        @click="insertText('\\sqrt{x}')"
+                        @click="insertMath('\\sqrt{x}')"
                     >
                         <Radical class="size-3.5" aria-hidden="true" />
                     </button>
                     <button
                         type="button"
-                        title="Pangkat (x^{n})"
+                        title="Pangkat ($x^{n}$)"
                         aria-label="Pangkat"
                         :disabled="disabled"
                         class="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
-                        @click="insertText('x^{n}')"
+                        @click="insertMath('x^{n}')"
                     >
                         <Superscript class="size-3.5" aria-hidden="true" />
                     </button>
@@ -290,7 +304,7 @@ function insertLinePrefix(prefix: string, defaultText = '') {
                             aria-label="Sigma"
                             :disabled="disabled"
                             class="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
-                            @click="insertText('\\sum_{i=1}^{n} x_i')"
+                            @click="insertMath('\\sum_{i=1}^{n} x_i')"
                         >
                             <Sigma class="size-3.5" aria-hidden="true" />
                         </button>
@@ -300,57 +314,57 @@ function insertLinePrefix(prefix: string, defaultText = '') {
                             aria-label="Integral"
                             :disabled="disabled"
                             class="rounded px-1.5 py-0.5 font-serif text-xs font-bold text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
-                            @click="insertText('\\int_{a}^{b} f(x) dx')"
+                            @click="insertMath('\\int_{a}^{b} f(x) dx')"
                         >
                             ∫
                         </button>
                         <button
                             type="button"
-                            title="Kurang dari sama dengan (\le)"
+                            title="Kurang dari sama dengan ($\le$)"
                             aria-label="Kurang dari sama dengan"
                             :disabled="disabled"
                             class="rounded px-1 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
-                            @click="insertText('\\le ')"
+                            @click="insertMath('\\le')"
                         >
                             ≤
                         </button>
                         <button
                             type="button"
-                            title="Lebih dari sama dengan (\ge)"
+                            title="Lebih dari sama dengan ($\ge$)"
                             aria-label="Lebih dari sama dengan"
                             :disabled="disabled"
                             class="rounded px-1 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
-                            @click="insertText('\\ge ')"
+                            @click="insertMath('\\ge')"
                         >
                             ≥
                         </button>
                         <button
                             type="button"
-                            title="Tidak sama dengan (\neq)"
+                            title="Tidak sama dengan ($\neq$)"
                             aria-label="Tidak sama dengan"
                             :disabled="disabled"
                             class="rounded px-1 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
-                            @click="insertText('\\neq ')"
+                            @click="insertMath('\\neq')"
                         >
                             ≠
                         </button>
                         <button
                             type="button"
-                            title="Pi (\pi)"
+                            title="Pi ($\pi$)"
                             aria-label="Pi"
                             :disabled="disabled"
                             class="rounded px-1 py-0.5 font-serif text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
-                            @click="insertText('\\pi ')"
+                            @click="insertMath('\\pi')"
                         >
                             π
                         </button>
                         <button
                             type="button"
-                            title="Alpha (\alpha)"
+                            title="Alpha ($\alpha$)"
                             aria-label="Alpha"
                             :disabled="disabled"
                             class="rounded px-1 py-0.5 font-serif text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
-                            @click="insertText('\\alpha ')"
+                            @click="insertMath('\\alpha')"
                         >
                             α
                         </button>

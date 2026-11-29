@@ -9,6 +9,7 @@ use App\Models\Material;
 use App\Models\MaterialCompletion;
 use App\Support\StudyTimerContext;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -17,8 +18,10 @@ class MaterialController extends Controller
 {
     public function index(Request $request, StudentMaterialAssignments $assignments): Response
     {
-        Gate::forUser($request->user())->authorize('viewAny', Material::class);
-        $ids = $assignments->materialIdsFor($request->user());
+        $student = $request->user();
+        Gate::forUser($student)->authorize('viewAny', Material::class);
+        $ids = $assignments->materialIdsFor($student);
+        $todayJakarta = now('Asia/Jakarta')->toDateString();
 
         $materials = Material::query()
             ->published()
@@ -27,7 +30,45 @@ class MaterialController extends Controller
             ->paginate(12)
             ->withQueryString();
 
-        return Inertia::render('student/Materials/Index', ['materials' => $materials]);
+        $pageMaterialIds = $materials->getCollection()->pluck('id')->all();
+        $classNamesByMaterial = collect();
+        if ($pageMaterialIds !== []) {
+            $classNamesByMaterial = DB::table('daily_plan_materials')
+                ->join('daily_plans', 'daily_plans.id', '=', 'daily_plan_materials.daily_plan_id')
+                ->join('learning_classes', 'learning_classes.id', '=', 'daily_plans.class_id')
+                ->join('class_students', 'class_students.class_id', '=', 'learning_classes.id')
+                ->where('class_students.student_id', $student->getKey())
+                ->whereIn('daily_plan_materials.material_id', $pageMaterialIds)
+                ->whereDate('daily_plans.plan_date', '<=', $todayJakarta)
+                ->select('daily_plan_materials.material_id', 'learning_classes.name')
+                ->distinct()
+                ->orderBy('learning_classes.name')
+                ->get()
+                ->groupBy('material_id')
+                ->map(fn ($rows) => $rows->pluck('name')->unique()->values()->all());
+        }
+
+        $materials->through(function (Material $material) use ($classNamesByMaterial): array {
+            return $material->toArray() + [
+                'class_names' => $classNamesByMaterial->get($material->getKey(), []),
+            ];
+        });
+
+        $enrolledClasses = $student->learningClasses()
+            ->with('tutor:id,name')
+            ->orderBy('learning_classes.name')
+            ->get(['learning_classes.id', 'learning_classes.name', 'learning_classes.tutor_id'])
+            ->map(fn ($class) => [
+                'id' => $class->id,
+                'name' => $class->name,
+                'tutor_name' => $class->tutor?->name,
+            ])
+            ->values();
+
+        return Inertia::render('student/Materials/Index', [
+            'materials' => $materials,
+            'enrolledClasses' => $enrolledClasses,
+        ]);
     }
 
     public function show(Request $request, Material $material): Response

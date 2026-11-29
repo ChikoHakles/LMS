@@ -9,8 +9,8 @@ import type { StudyTimerContext } from '@/composables/useStudyTimer';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem, SharedData } from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, Check, Send } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { ArrowLeft, Check, Clock3, Send } from 'lucide-vue-next';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
 type Question = {
     id: number;
@@ -28,13 +28,24 @@ type Attempt = {
 };
 
 const props = defineProps<{
-    material: { id: number; type: 'quiz'; title: string; summary: string | null; published_at: string | null };
+    material: {
+        id: number;
+        type: 'quiz';
+        title: string;
+        summary: string | null;
+        published_at: string | null;
+        quiz_duration_minutes?: number | null;
+    };
     questions: Question[];
     attempt: Attempt | null;
     canSubmit: boolean;
     assignmentId?: number | null;
     planContext?: { classId: number; date: string } | null;
     timerContext?: StudyTimerContext | null;
+    quizDurationMinutes?: number | null;
+    attemptStartedAt?: string | null;
+    remainingSeconds?: number | null;
+    dailyRhythmUrl?: string;
 }>();
 const page = usePage<SharedData & { flash: { status?: string } }>();
 const form = useForm({
@@ -59,6 +70,73 @@ const breadcrumbs: BreadcrumbItem[] = [
 
 const confirmingSubmit = ref(false);
 const activeQuestionIndex = ref<number | null>(null);
+
+// T2-11: Live server-backed countdown timer
+const hasQuizTimer = computed(
+    () =>
+        !props.attempt &&
+        props.canSubmit &&
+        Boolean(props.quizDurationMinutes) &&
+        props.remainingSeconds !== null &&
+        props.remainingSeconds !== undefined,
+);
+const secondsLeft = ref<number>(Math.max(0, props.remainingSeconds ?? 0));
+const isTimerWarning = computed(() => hasQuizTimer.value && secondsLeft.value <= 60);
+let countdownInterval: ReturnType<typeof setInterval> | null = null;
+let hasAutoSubmitted = false;
+
+function formatCountdown(totalSeconds: number): string {
+    const safe = Math.max(0, Math.floor(totalSeconds));
+    const hrs = Math.floor(safe / 3600);
+    const mins = Math.floor((safe % 3600) / 60);
+    const secs = safe % 60;
+    if (hrs > 0) {
+        return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+const formattedCountdown = computed(() => formatCountdown(secondsLeft.value));
+
+function triggerAutoSubmit(): void {
+    if (hasAutoSubmitted || props.attempt || !props.canSubmit || form.processing) return;
+    hasAutoSubmitted = true;
+    confirmSubmitQuiz();
+}
+
+onMounted(() => {
+    if (!hasQuizTimer.value) return;
+    if (secondsLeft.value <= 0) {
+        triggerAutoSubmit();
+        return;
+    }
+    countdownInterval = setInterval(() => {
+        if (secondsLeft.value > 0) {
+            secondsLeft.value -= 1;
+        }
+        if (secondsLeft.value <= 0) {
+            if (countdownInterval) {
+                clearInterval(countdownInterval);
+                countdownInterval = null;
+            }
+            triggerAutoSubmit();
+        }
+    }, 1000);
+});
+
+onBeforeUnmount(() => {
+    if (countdownInterval) {
+        clearInterval(countdownInterval);
+        countdownInterval = null;
+    }
+});
+
+// T2-12: Daily Rhythm fallback URL
+const resolvedDailyRhythmUrl = computed(
+    () =>
+        props.dailyRhythmUrl ||
+        route('student.daily-rhythm', props.planContext ? { class_id: props.planContext.classId, date: props.planContext.date } : {}),
+);
 
 function isQuestionAnswered(index: number): boolean {
     const question = props.questions[index];
@@ -118,8 +196,36 @@ function answerFor(questionId: number) {
                     <span class="text-sm text-muted-foreground">{{ questions.length }} soal · {{ totalPoints }} poin</span>
                 </div>
                 <h1 class="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{{ material.title }}</h1>
-                <p v-if="material.summary" class="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">{{ material.summary }}</p>
+                <div v-if="material.summary" class="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
+                    <LatexViewer :content="material.summary" />
+                </div>
             </header>
+
+            <div
+                v-if="hasQuizTimer"
+                role="timer"
+                :aria-label="`Sisa waktu pengerjaan kuis ${formattedCountdown}`"
+                :class="[
+                    'sticky top-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 shadow-sm transition-colors',
+                    isTimerWarning
+                        ? 'border-destructive/60 bg-destructive/10 text-destructive'
+                        : 'border-primary/30 bg-card text-foreground',
+                ]"
+            >
+                <div class="flex items-center gap-2.5">
+                    <Clock3 class="size-5 shrink-0" aria-hidden="true" />
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wide">Sisa waktu pengerjaan</p>
+                        <p v-if="isTimerWarning" role="alert" class="text-xs font-medium">
+                            Waktu hampir habis! Kuis akan terkirim otomatis saat waktu habis.
+                        </p>
+                    </div>
+                </div>
+                <span data-testid="quiz-countdown" class="font-mono text-xl font-bold tabular-nums">
+                    {{ formattedCountdown }}
+                </span>
+            </div>
+
             <StudyTimer v-if="timerContext" :key="timerContext.assignmentId" :context="timerContext" />
 
             <div
@@ -165,17 +271,20 @@ function answerFor(questionId: number) {
                     <div v-if="answerFor(question.id)?.response" class="mt-2 text-sm leading-6 text-muted-foreground">
                         <LatexViewer :content="answerFor(question.id)?.response ?? ''" />
                     </div>
-                    <p v-else-if="answerFor(question.id)?.choice_id" class="mt-2 text-sm text-muted-foreground">
+                    <div v-else-if="answerFor(question.id)?.choice_id" class="mt-2 text-sm text-muted-foreground">
                         Jawaban:
-                        {{ question.choices.find((choice) => choice.id === answerFor(question.id)?.choice_id)?.label ?? 'Pilihan tersimpan' }}
-                    </p>
+                        <LatexViewer
+                            :content="question.choices.find((choice) => choice.id === answerFor(question.id)?.choice_id)?.label ?? 'Pilihan tersimpan'"
+                            inline
+                        />
+                    </div>
                     <div v-if="attempt.status === 'completed' && answerFor(question.id)?.score !== null" class="mt-3 text-sm">
                         <span class="font-semibold">{{ answerFor(question.id)?.score }} / {{ question.points }} poin</span>
                         <p v-if="answerFor(question.id)?.comment" class="mt-1 text-muted-foreground">{{ answerFor(question.id)?.comment }}</p>
                     </div>
                 </div>
                 <Link
-                    :href="route('student.daily-rhythm', planContext ? { class_id: planContext.classId, date: planContext.date } : {})"
+                    :href="resolvedDailyRhythmUrl"
                     class="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2.5 text-sm font-medium hover:bg-muted"
                 >
                     <Check class="size-4" aria-hidden="true" /> Kembali ke Ritme hari ini

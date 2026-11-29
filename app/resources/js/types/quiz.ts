@@ -18,5 +18,6 @@ export type QuizMaterialDraft = {
     summary: string | null;
     status: 'draft' | 'published';
     published_at: string | null;
+    quiz_duration_minutes?: number | null;
     questions: QuizQuestionDraft[];
 };

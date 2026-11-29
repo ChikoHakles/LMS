@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import MaterialCard from '@/components/materials/MaterialCard.vue';
 import MaterialEmptyState from '@/components/materials/MaterialEmptyState.vue';
+import RuangBadge from '@/components/ruang/RuangBadge.vue';
+import RuangCard from '@/components/ruang/RuangCard.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem } from '@/types';
 import { Head } from '@inertiajs/vue3';
+import { GraduationCap } from 'lucide-vue-next';
 
 type Material = {
     id: number;
@@ -12,17 +15,30 @@ type Material = {
     summary: string | null;
     status: 'published';
     published_at: string | null;
+    class_names?: string[];
 };
 
-defineProps<{
-    materials: {
-        data: Material[];
-        links: Array<{ url: string | null; label: string; active: boolean }>;
-        current_page: number;
-        last_page: number;
-        total: number;
-    };
-}>();
+type EnrolledClass = {
+    id: number;
+    name: string;
+    tutor_name: string | null;
+};
+
+withDefaults(
+    defineProps<{
+        materials: {
+            data: Material[];
+            links: Array<{ url: string | null; label: string; active: boolean }>;
+            current_page: number;
+            last_page: number;
+            total: number;
+        };
+        enrolledClasses?: EnrolledClass[];
+    }>(),
+    {
+        enrolledClasses: () => [],
+    },
+);
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Materi', href: route('student.materials.index') }];
 </script>
@@ -38,6 +54,30 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Materi', href: route('student.m
                     Materi yang telah diterbitkan dan ditugaskan untuk Anda akan tampil di sini.
                 </p>
             </header>
+
+            <RuangCard aria-labelledby="kelas-saya-heading" class="p-5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <GraduationCap class="size-5 text-primary" aria-hidden="true" />
+                        <h2 id="kelas-saya-heading" class="text-base font-semibold text-foreground">Kelas Saya</h2>
+                    </div>
+                    <RuangBadge variant="muted">{{ enrolledClasses.length }} kelas</RuangBadge>
+                </div>
+                <div v-if="enrolledClasses.length" class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <div
+                        v-for="learningClass in enrolledClasses"
+                        :key="learningClass.id"
+                        class="rounded-xl border border-border bg-background px-4 py-3"
+                    >
+                        <p class="font-semibold text-foreground">{{ learningClass.name }}</p>
+                        <p class="mt-0.5 text-xs text-muted-foreground">
+                            Tutor: {{ learningClass.tutor_name || 'Belum ditentukan' }}
+                        </p>
+                    </div>
+                </div>
+                <p v-else class="mt-3 text-sm text-muted-foreground">Kamu belum terdaftar di kelas mana pun.</p>
+            </RuangCard>
+
             <div v-if="materials.data.length" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 <MaterialCard v-for="material in materials.data" :key="material.id" :material="material" read-only show-student-action />
             </div>

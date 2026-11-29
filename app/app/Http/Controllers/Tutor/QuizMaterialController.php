@@ -7,6 +7,7 @@ use App\Http\Requests\Tutor\SaveQuizRequest;
 use App\Models\Material;
 use App\Models\QuizQuestion;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -41,6 +42,7 @@ class QuizMaterialController extends Controller
                 'type' => Material::TYPE_QUIZ,
                 'title' => $data['title'],
                 'summary' => $data['summary'] ?? null,
+                'quiz_duration_minutes' => $this->resolveDurationMinutes($data),
                 'status' => Material::STATUS_DRAFT,
             ]);
             $material->owner()->associate($request->user());
@@ -66,6 +68,7 @@ class QuizMaterialController extends Controller
             $lockedMaterial->forceFill([
                 'title' => $data['title'],
                 'summary' => $data['summary'] ?? null,
+                'quiz_duration_minutes' => $this->resolveDurationMinutes($data),
                 'status' => Material::STATUS_DRAFT,
                 'published_at' => null,
             ])->save();
@@ -75,14 +78,34 @@ class QuizMaterialController extends Controller
         return to_route('tutor.materials.quiz.edit', $material)->with('status', 'Draf kuis berhasil diperbarui.');
     }
 
-    public function publish(Material $material): RedirectResponse
+    public function publish(Request $request, Material $material): RedirectResponse
     {
         Gate::authorize('publish', $material);
         abort_unless($material->type === Material::TYPE_QUIZ, 404);
-        DB::transaction(function () use ($material): void {
+
+        $pendingData = null;
+        if ($request->hasAny(['title', 'summary', 'questions', 'quiz_duration_minutes', 'timer_enabled'])) {
+            $quizRequest = SaveQuizRequest::createFrom($request);
+            $quizRequest->setContainer(app())->setRedirector(app('redirect'));
+            $quizRequest->setRouteResolver($request->getRouteResolver());
+            $quizRequest->setUserResolver($request->getUserResolver());
+            $quizRequest->validateResolved();
+            $pendingData = $quizRequest->validated();
+        }
+
+        DB::transaction(function () use ($material, $pendingData): void {
             $lockedMaterial = Material::query()->whereKey($material->getKey())->lockForUpdate()->firstOrFail();
             if ($lockedMaterial->attempts()->exists()) {
                 throw ValidationException::withMessages(['quiz' => 'Kuis dengan jawaban siswa tidak dapat diterbitkan ulang.']);
+            }
+
+            if ($pendingData !== null) {
+                $lockedMaterial->forceFill([
+                    'title' => $pendingData['title'],
+                    'summary' => $pendingData['summary'] ?? null,
+                    'quiz_duration_minutes' => $this->resolveDurationMinutes($pendingData),
+                ])->save();
+                $this->replaceQuestions($lockedMaterial, $pendingData['questions']);
             }
 
             $questions = $lockedMaterial->quizQuestions()->with('choices')->get();
@@ -102,6 +125,16 @@ class QuizMaterialController extends Controller
         });
 
         return to_route('tutor.materials.quiz.edit', $material)->with('status', 'Kuis berhasil diterbitkan.');
+    }
+
+    /** @param array<string, mixed> $data */
+    private function resolveDurationMinutes(array $data): ?int
+    {
+        if (array_key_exists('timer_enabled', $data) && ! filter_var($data['timer_enabled'], FILTER_VALIDATE_BOOLEAN)) {
+            return null;
+        }
+
+        return isset($data['quiz_duration_minutes']) ? (int) $data['quiz_duration_minutes'] : null;
     }
 
     /** @param array<int, array<string, mixed>> $questions */
@@ -131,7 +164,7 @@ class QuizMaterialController extends Controller
     /** @return array<string, mixed> */
     private function editorData(Material $material): array
     {
-        return $material->only(['id', 'type', 'title', 'summary', 'status', 'published_at']) + [
+        return $material->only(['id', 'type', 'title', 'summary', 'status', 'published_at', 'quiz_duration_minutes']) + [
             'questions' => $material->quizQuestions()->with('choices')->orderBy('position')->get()->map(fn (QuizQuestion $question) => [
                 'id' => $question->id,
                 'type' => $question->type,

@@ -21,6 +21,14 @@ use Inertia\Response;
 
 class DashboardController extends Controller
 {
+    private const PRAYER_LABELS = [
+        'subuh' => 'Subuh',
+        'zuhur' => 'Zuhur',
+        'asar' => 'Asar',
+        'magrib' => 'Magrib',
+        'isya' => 'Isya',
+    ];
+
     public function index(Request $request): Response
     {
         $user = $request->user();
@@ -45,7 +53,12 @@ class DashboardController extends Controller
     {
         abort_unless($request->user()->hasRole(User::ROLE_TUTOR), 403);
 
-        return Inertia::render('tutor/StudentProgress', $this->progressSummary($request->user()));
+        $validated = $request->validate([
+            'date' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        $selectedDate = $validated['date'] ?? now('Asia/Jakarta')->toDateString();
+
+        return Inertia::render('tutor/StudentProgress', $this->progressSummary($request->user(), $selectedDate));
     }
 
     /** @return array<string, mixed> */
@@ -89,6 +102,17 @@ class DashboardController extends Controller
             ->sum('study_session_intervals.seconds');
         $materialsCompleted = $assignments->where('completed', true)->count();
 
+        $enrolledClasses = $student->learningClasses()
+            ->with('tutor:id,name')
+            ->orderBy('learning_classes.name')
+            ->get(['learning_classes.id', 'learning_classes.name', 'learning_classes.tutor_id'])
+            ->map(fn ($class) => [
+                'id' => $class->id,
+                'name' => $class->name,
+                'tutor_name' => $class->tutor?->name,
+            ])
+            ->values();
+
         return [
             'date' => $date,
             'summary' => [
@@ -99,6 +123,7 @@ class DashboardController extends Controller
                 'activeMinutes' => intdiv((int) $activeSeconds, 60),
                 'targetMinutes' => (int) $plans->sum('target_minutes'),
             ],
+            'enrolledClasses' => $enrolledClasses,
             'agenda' => $plans->map(fn (DailyPlan $plan) => [
                 'id' => $plan->id,
                 'className' => $plan->learningClass->name,
@@ -125,6 +150,7 @@ class DashboardController extends Controller
         $progress = $this->studentProgressRows($tutor, $classIds, $date);
 
         $submissions = QuizAttempt::query()
+            ->where('status', '!=', QuizAttempt::STATUS_IN_PROGRESS)
             ->whereHas('dailyPlanMaterial.plan.learningClass', fn ($query) => $query->where('tutor_id', $tutor->getKey()))
             ->count();
         $essayQueue = $this->essayQueueQuery($tutor)->count();
@@ -150,26 +176,26 @@ class DashboardController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function progressSummary(User $tutor): array
+    private function progressSummary(User $tutor, string $selectedDate): array
     {
-        $date = Carbon::today(config('app.timezone'))->toDateString();
         $classes = $tutor->tutorClasses()->with('students:id,name')->orderBy('name')->get(['id', 'name']);
         $classIds = $classes->modelKeys();
 
         return [
-            'date' => $date,
+            'date' => $selectedDate,
+            'selectedDate' => $selectedDate,
             'classes' => $classes->map(fn ($class) => [
                 'id' => $class->id,
                 'name' => $class->name,
             ])->values(),
-            'students' => $this->studentProgressRows($tutor, $classIds, $date),
+            'students' => $this->studentProgressRows($tutor, $classIds, $selectedDate, includeDetails: true),
         ];
     }
 
     /** @param list<int> $classIds
      * @return Collection<int, array<string, mixed>>
      */
-    private function studentProgressRows(User $tutor, array $classIds, string $date)
+    private function studentProgressRows(User $tutor, array $classIds, string $date, bool $includeDetails = false)
     {
         $students = User::query()
             ->where('role', User::ROLE_STUDENT)
@@ -182,7 +208,15 @@ class DashboardController extends Controller
         $studentIds = $students->modelKeys();
 
         if ($studentIds === [] || $classIds === []) {
-            return $students->map(fn (User $student) => $this->studentProgressRow($student, collect(), collect(), collect()))->values();
+            return $students->map(fn (User $student) => $this->studentProgressRow(
+                $student,
+                collect(),
+                collect(),
+                collect(),
+                collect(),
+                $includeDetails ? $this->formatPrayerBreakdown(collect()) : null,
+                $includeDetails ? [] : null,
+            ))->values();
         }
 
         $prayerCounts = PrayerLog::query()->select('user_id', DB::raw('COUNT(*) as completed_count'))
@@ -211,24 +245,123 @@ class DashboardController extends Controller
             ->select('study_sessions.user_id', DB::raw('SUM(study_session_intervals.seconds) as total_seconds'))
             ->groupBy('study_sessions.user_id')->pluck('total_seconds', 'user_id');
 
-        return $students->map(fn (User $student) => $this->studentProgressRow(
-            $student,
+        $prayerLogsByStudent = collect();
+        $plansByClass = collect();
+        $completionsByStudentAndSlot = collect();
+
+        if ($includeDetails) {
+            $prayerLogsByStudent = PrayerLog::query()
+                ->whereIn('user_id', $studentIds)
+                ->whereDate('prayer_date', $date)
+                ->get()
+                ->groupBy('user_id');
+
+            $plansByClass = DailyPlan::query()
+                ->whereIn('class_id', $classIds)
+                ->where('tutor_id', $tutor->getKey())
+                ->whereDate('plan_date', $date)
+                ->with(['learningClass:id,name', 'materials.material:id,title,type'])
+                ->get()
+                ->keyBy('class_id');
+
+            $slotIds = $plansByClass->flatMap(fn (DailyPlan $plan) => $plan->materials->pluck('id'))->all();
+            if ($slotIds !== []) {
+                $completionsByStudentAndSlot = MaterialCompletion::query()
+                    ->whereIn('user_id', $studentIds)
+                    ->whereIn('daily_plan_material_id', $slotIds)
+                    ->get()
+                    ->keyBy(fn (MaterialCompletion $completion) => $completion->user_id.':'.$completion->daily_plan_material_id);
+            }
+        }
+
+        return $students->map(function (User $student) use (
             $prayerCounts,
             $materialCounts,
             $materialTotals,
             $activeSeconds,
-        ))->values();
+            $includeDetails,
+            $prayerLogsByStudent,
+            $plansByClass,
+            $completionsByStudentAndSlot,
+        ): array {
+            $prayerDetails = null;
+            $materialDetails = null;
+
+            if ($includeDetails) {
+                $prayerDetails = $this->formatPrayerBreakdown($prayerLogsByStudent->get($student->id, collect()));
+                $materialDetails = [];
+                foreach ($student->learningClasses as $class) {
+                    $plan = $plansByClass->get($class->id);
+                    if (! $plan) {
+                        continue;
+                    }
+                    foreach ($plan->materials as $slot) {
+                        $completion = $completionsByStudentAndSlot->get($student->id.':'.$slot->id);
+                        $materialDetails[] = [
+                            'assignment_id' => $slot->id,
+                            'material_id' => $slot->material_id,
+                            'title' => $slot->material?->title ?? '',
+                            'type' => $slot->type,
+                            'class_name' => $class->name,
+                            'completed' => $completion !== null,
+                            'completed_at' => $completion?->completed_at?->toIso8601String(),
+                        ];
+                    }
+                }
+            }
+
+            return $this->studentProgressRow(
+                $student,
+                $prayerCounts,
+                $materialCounts,
+                $materialTotals,
+                $activeSeconds,
+                $prayerDetails,
+                $materialDetails,
+            );
+        })->values();
+    }
+
+    /** @param Collection<int, PrayerLog> $logs
+     * @return list<array{key: string, label: string, completed: bool, completed_at: ?string}>
+     */
+    private function formatPrayerBreakdown(Collection $logs): array
+    {
+        $byPrayer = $logs->keyBy('prayer');
+        $items = [];
+        foreach (self::PRAYER_LABELS as $key => $label) {
+            /** @var PrayerLog|null $log */
+            $log = $byPrayer->get($key);
+            $completed = (bool) ($log?->completed ?? false);
+            $items[] = [
+                'key' => $key,
+                'label' => $label,
+                'completed' => $completed,
+                'completed_at' => $completed ? $log?->updated_at?->toIso8601String() : null,
+            ];
+        }
+
+        return $items;
     }
 
     /** @param Collection<int|string, int|string> $prayers
      * @param  Collection<int|string, int|string>  $materials
      * @param  Collection<int|string, int|string>  $materialTotals
-     * @param  Collection<int|string, int|string>  $activeSeconds
+     * @param  Collection<int|string, int|string>|null  $activeSeconds
+     * @param  list<array<string, mixed>>|null  $prayerDetails
+     * @param  list<array<string, mixed>>|null  $materialDetails
      * @return array<string, mixed>
      */
-    private function studentProgressRow(User $student, $prayers, $materials, $materialTotals, $activeSeconds = null): array
-    {
-        return [
+    private function studentProgressRow(
+        User $student,
+        $prayers,
+        $materials,
+        $materialTotals,
+        $activeSeconds = null,
+        ?array $prayerDetails = null,
+        ?array $materialDetails = null,
+    ): array {
+        $row = [
             'id' => $student->id,
             'name' => $student->name,
             'classes' => $student->learningClasses->pluck('name')->values(),
@@ -238,6 +371,15 @@ class DashboardController extends Controller
             'materialsTotal' => (int) ($materialTotals[$student->id] ?? 0),
             'activeMinutes' => intdiv((int) ($activeSeconds[$student->id] ?? 0), 60),
         ];
+
+        if ($prayerDetails !== null) {
+            $row['prayers'] = $prayerDetails;
+        }
+        if ($materialDetails !== null) {
+            $row['materials'] = $materialDetails;
+        }
+
+        return $row;
     }
 
     private function essayQueueQuery(User $tutor): Builder

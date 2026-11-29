@@ -1,12 +1,13 @@
 <script setup lang="ts">
+import ConfirmBackDialog from '@/components/common/ConfirmBackDialog.vue';
 import LatexEditor from '@/components/common/LatexEditor.vue';
 import ArticleRenderer, { type ArticleBlock } from '@/components/materials/ArticleRenderer.vue';
-import SearchableSelect from '@/components/ui/SearchableSelect.vue';
 import RuangBadge from '@/components/ruang/RuangBadge.vue';
 import RuangCard from '@/components/ruang/RuangCard.vue';
+import SearchableSelect from '@/components/ui/SearchableSelect.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem, SharedData } from '@/types';
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { ArrowLeft, Eye, FileText, Heading, List, MessageSquareQuote, Plus, Save, Send, Trash2 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
@@ -27,6 +28,7 @@ const cloneBlocks = (blocks: ArticleBlock[] | null | undefined): ArticleBlock[] 
 const form = useForm({ title: props.material?.title ?? '', summary: props.material?.summary ?? '', blocks: cloneBlocks(props.material?.blocks) });
 const isPreview = ref(false);
 const isPublishing = ref(false);
+const showBackConfirm = ref(false);
 const errors = computed(() => form.errors as Record<string, string>);
 const headingLevelOptions = [
     { value: 2, label: 'Judul bagian' },
@@ -77,7 +79,11 @@ function publishArticle(): void {
     isPublishing.value = true;
     router.patch(
         route('tutor.materials.publish', props.material.id),
-        {},
+        {
+            title: form.title,
+            summary: form.summary,
+            blocks: form.blocks,
+        },
         {
             preserveScroll: true,
             onError: (serverErrors) => Object.assign(form.errors, serverErrors),
@@ -87,6 +93,11 @@ function publishArticle(): void {
         },
     );
 }
+
+function confirmBackToLibrary(): void {
+    showBackConfirm.value = false;
+    router.visit(route('tutor.materials.index'));
+}
 </script>
 
 <template>
@@ -95,11 +106,13 @@ function publishArticle(): void {
         <div class="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
             <header class="flex flex-wrap items-end justify-between gap-4">
                 <div>
-                    <Link
-                        :href="route('tutor.materials.index')"
+                    <button
+                        type="button"
                         class="mb-4 inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
-                        ><ArrowLeft class="size-4" aria-hidden="true" /> Kembali ke pustaka</Link
+                        @click="showBackConfirm = true"
                     >
+                        <ArrowLeft class="size-4" aria-hidden="true" /> Kembali ke pustaka
+                    </button>
                     <p class="text-sm font-semibold uppercase tracking-[0.16em] text-primary">Penyunting artikel</p>
                     <h1 class="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{{ material ? 'Edit artikel' : 'Buat Materi: Artikel' }}</h1>
                     <p class="mt-2 text-sm leading-6 text-muted-foreground">
@@ -352,5 +365,6 @@ function publishArticle(): void {
                 </aside>
             </div>
         </div>
+        <ConfirmBackDialog :open="showBackConfirm" @confirm="confirmBackToLibrary" @cancel="showBackConfirm = false" />
     </AppLayout>
 </template>

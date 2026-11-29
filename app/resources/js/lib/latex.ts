@@ -41,6 +41,26 @@ export function renderMarkdownAndLatex(input: string | null | undefined, options
         return `${prefix}${id}`;
     });
 
+    // 2.5. Bare LaTeX expressions written without $...$ delimiters (e.g., \frac{1}{2}, \sqrt{x}, 2x^{n}, \pi)
+    const bareLatexPattern =
+        /\\frac\{[^{}]+\}\{[^{}]+\}|\\sqrt(?:\[[^\]]+\])?\{[^{}]+\}|\\(?:sum|int)(?:_\{[^{}]+\})?(?:\^\{[^{}]+\})?|[A-Za-z0-9]+(?:\^\{[^{}]+\}|_\{[^{}]+\})+|\\(?:le|ge|neq|pi|alpha|beta|gamma|theta|times|div|pm|cdot|infty)\b/g;
+
+    text = text.replace(bareLatexPattern, (match) => {
+        // Avoid touching our own placeholder tokens
+        if (match.includes('MATH_')) return match;
+        const id = `@@MATH_BARE_${counter++}@@`;
+        try {
+            const html = katex.renderToString(match.trim(), {
+                displayMode: false,
+                throwOnError: false,
+            });
+            mathMap.set(id, html);
+        } catch {
+            mathMap.set(id, `<code class="font-mono text-xs text-destructive">${escapeHtml(match)}</code>`);
+        }
+        return id;
+    });
+
     // 3. Escape HTML to prevent XSS
     text = escapeHtml(text);
 

@@ -33,6 +33,7 @@ class Material extends Model
         'published_at',
         'blocks',
         'youtube_video_id',
+        'quiz_duration_minutes',
     ];
 
     protected function casts(): array
@@ -40,6 +41,7 @@ class Material extends Model
         return [
             'published_at' => 'datetime',
             'blocks' => 'array',
+            'quiz_duration_minutes' => 'integer',
         ];
     }
 

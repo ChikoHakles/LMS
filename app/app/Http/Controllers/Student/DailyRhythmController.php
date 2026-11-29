@@ -63,9 +63,10 @@ class DailyRhythmController extends Controller
             'selectedClassId' => $selectedClass?->id,
             'summary' => [
                 'completed' => $prayerCount + $materialCount,
-                'total' => 8,
+                'total' => count(self::PRAYER_LABELS) + ($plan ? $plan->materials->count() : 3),
                 'prayersCompleted' => $prayerCount,
                 'materialsCompleted' => $materialCount,
+                'materialsTotal' => $plan ? $plan->materials->count() : 0,
             ],
             'prayers' => collect(self::PRAYER_LABELS)->map(fn ($label, $id) => [
                 'id' => $id,

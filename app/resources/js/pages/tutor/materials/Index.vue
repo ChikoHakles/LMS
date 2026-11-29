@@ -6,7 +6,8 @@ import RuangCard from '@/components/ruang/RuangCard.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem, SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { ClipboardList, Plus } from 'lucide-vue-next';
+import { ClipboardList, Plus, X } from 'lucide-vue-next';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 
 type Material = {
     id: number;
@@ -34,6 +35,16 @@ const props = defineProps<{
 const page = usePage<SharedData & { flash: { status?: string } }>();
 const heading = props.readOnly ? 'Pustaka materi' : 'Pustaka materi';
 const breadcrumbs: BreadcrumbItem[] = [{ title: heading, href: page.url }];
+const showCreateModal = ref(false);
+
+function handleKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape' && showCreateModal.value) {
+        showCreateModal.value = false;
+    }
+}
+
+onMounted(() => window.addEventListener('keydown', handleKeydown));
+onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
 </script>
 
 <template>
@@ -47,26 +58,68 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: heading, href: page.url }];
                     <p class="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Temukan artikel, video, dan kuis untuk kegiatan belajar.</p>
                 </div>
                 <div v-if="!readOnly" class="flex flex-wrap gap-2">
-                    <Link
-                        :href="route('tutor.materials.article.create')"
-                        class="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2.5 text-sm font-semibold hover:bg-muted"
+                    <button
+                        type="button"
+                        class="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        @click="showCreateModal = true"
                     >
-                        <Plus class="size-4" aria-hidden="true" /> Buat artikel
-                    </Link>
-                    <Link
-                        :href="route('tutor.materials.video.create')"
-                        class="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
-                    >
-                        <Plus class="size-4" aria-hidden="true" /> Buat video
-                    </Link>
-                    <Link
-                        :href="route('tutor.materials.quiz.create')"
-                        class="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2.5 text-sm font-semibold hover:bg-muted"
-                    >
-                        <ClipboardList class="size-4" aria-hidden="true" /> Buat kuis
-                    </Link>
+                        <Plus class="size-4" aria-hidden="true" /> Buat Konten
+                    </button>
                 </div>
             </header>
+
+            <Teleport to="body">
+                <div
+                    v-if="showCreateModal"
+                    class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+                    @click.self="showCreateModal = false"
+                >
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="create-content-title"
+                        class="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-xl"
+                    >
+                        <div class="flex items-start justify-between gap-3">
+                            <div>
+                                <h2 id="create-content-title" class="text-lg font-bold text-foreground">Buat Konten</h2>
+                                <p class="mt-1 text-sm text-muted-foreground">Pilih jenis materi yang ingin Anda buat.</p>
+                            </div>
+                            <button
+                                type="button"
+                                aria-label="Tutup dialog"
+                                class="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                @click="showCreateModal = false"
+                            >
+                                <X class="size-4" aria-hidden="true" />
+                            </button>
+                        </div>
+                        <div class="mt-5 flex flex-col gap-3">
+                            <Link
+                                :href="route('tutor.materials.article.create')"
+                                class="inline-flex items-center justify-center gap-2 rounded-lg border border-border px-4 py-2.5 text-sm font-semibold hover:bg-muted"
+                                @click="showCreateModal = false"
+                            >
+                                <Plus class="size-4" aria-hidden="true" /> Buat artikel
+                            </Link>
+                            <Link
+                                :href="route('tutor.materials.video.create')"
+                                class="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+                                @click="showCreateModal = false"
+                            >
+                                <Plus class="size-4" aria-hidden="true" /> Buat video
+                            </Link>
+                            <Link
+                                :href="route('tutor.materials.quiz.create')"
+                                class="inline-flex items-center justify-center gap-2 rounded-lg border border-border px-4 py-2.5 text-sm font-semibold hover:bg-muted"
+                                @click="showCreateModal = false"
+                            >
+                                <ClipboardList class="size-4" aria-hidden="true" /> Buat kuis
+                            </Link>
+                        </div>
+                    </div>
+                </div>
+            </Teleport>
 
             <div
                 v-if="page.props.flash?.status"

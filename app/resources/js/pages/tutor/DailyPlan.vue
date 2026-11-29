@@ -5,8 +5,8 @@ import SearchableSelect from '@/components/ui/SearchableSelect.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem, SharedData } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { CalendarDays, Check, Plus, Save, Users } from 'lucide-vue-next';
-import { computed } from 'vue';
+import { CalendarDays, Check, Plus, Save, Search, Users, X } from 'lucide-vue-next';
+import { computed, ref } from 'vue';
 
 type ClassOption = { id: number; name: string; students_count: number };
 type MaterialOption = { id: number; type: 'article' | 'video' | 'quiz'; title: string };
@@ -16,32 +16,95 @@ const props = defineProps<{
     classes: ClassOption[];
     students: Array<{ id: number; name: string; email: string }>;
     selectedClass: { id: number; name: string; studentIds: number[] } | null;
-    plan: { id: number; date: string; target_minutes: number; locked: boolean; materials: Slot[] } | null;
+    plan: {
+        id: number;
+        date: string;
+        target_minutes: number;
+        locked: boolean;
+        article_ids?: number[];
+        video_ids?: number[];
+        quiz_ids?: number[];
+        materials: Slot[];
+    } | null;
     date: string;
     materials: MaterialOption[];
     prayers: string[];
 }>();
+
 const page = usePage<SharedData & { flash: { status?: string } }>();
 const classForm = useForm({ name: '' });
-const memberForm = useForm({ student_ids: props.selectedClass?.studentIds ?? ([] as number[]) });
-const materialFor = (type: Slot['type']) => props.plan?.materials.find((slot) => slot.type === type)?.material_id ?? null;
+const memberForm = useForm({ student_ids: [...(props.selectedClass?.studentIds ?? [])] as number[] });
+
+function initialIdsFor(type: Slot['type']): number[] {
+    if (!props.plan) return [];
+    if (type === 'article' && Array.isArray(props.plan.article_ids)) return [...props.plan.article_ids];
+    if (type === 'video' && Array.isArray(props.plan.video_ids)) return [...props.plan.video_ids];
+    if (type === 'quiz' && Array.isArray(props.plan.quiz_ids)) return [...props.plan.quiz_ids];
+    return props.plan.materials.filter((slot) => slot.type === type).map((slot) => slot.material_id);
+}
+
 const planForm = useForm({
     class_id: props.selectedClass?.id ?? null,
     date: props.date,
     target_minutes: props.plan?.target_minutes ?? 45,
-    materials: [
-        { type: 'article' as const, material_id: materialFor('article') },
-        { type: 'video' as const, material_id: materialFor('video') },
-        { type: 'quiz' as const, material_id: materialFor('quiz') },
-    ],
+    article_ids: initialIdsFor('article'),
+    video_ids: initialIdsFor('video'),
+    quiz_ids: initialIdsFor('quiz'),
 });
+
 const groupedMaterials = computed(() => ({
     article: props.materials.filter((material) => material.type === 'article'),
     video: props.materials.filter((material) => material.type === 'video'),
     quiz: props.materials.filter((material) => material.type === 'quiz'),
 }));
+
+const materialLookup = computed(() => {
+    const map = new Map<number, MaterialOption>();
+    for (const m of props.materials) {
+        map.set(m.id, m);
+    }
+    return map;
+});
+
+const selectedPreviewItems = computed(() => {
+    const orderedIds = [...planForm.article_ids, ...planForm.video_ids, ...planForm.quiz_ids];
+    return orderedIds
+        .map((id) => materialLookup.value.get(id))
+        .filter((item): item is MaterialOption => Boolean(item));
+});
+
 const typeLabels = { article: 'Artikel', video: 'Video', quiz: 'Kuis' };
 const prayerLabels = { subuh: 'Subuh', zuhur: 'Zuhur', asar: 'Asar', magrib: 'Magrib', isya: 'Isya' };
+
+// T2-08: Separate student search box from selected student list
+const studentQuery = ref('');
+const studentDropdownOpen = ref(false);
+
+const selectedStudents = computed(() =>
+    props.students.filter((student) => memberForm.student_ids.includes(student.id)),
+);
+
+const availableStudents = computed(() => {
+    const q = studentQuery.value.trim().toLowerCase();
+    return props.students.filter((student) => {
+        if (memberForm.student_ids.includes(student.id)) return false;
+        if (!q) return true;
+        return student.name.toLowerCase().includes(q) || student.email.toLowerCase().includes(q);
+    });
+});
+
+function addStudent(studentId: number): void {
+    if (!memberForm.student_ids.includes(studentId)) {
+        memberForm.student_ids = [...memberForm.student_ids, studentId];
+    }
+    studentQuery.value = '';
+    studentDropdownOpen.value = false;
+}
+
+function removeStudent(studentId: number): void {
+    memberForm.student_ids = memberForm.student_ids.filter((id) => id !== studentId);
+}
+
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Beranda', href: route('dashboard') },
     { title: 'Tasklist harian', href: route('tutor.daily-plans.index') },
@@ -162,7 +225,9 @@ function savePlan(): void {
                         <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
                             <div>
                                 <h2 class="text-lg font-semibold">Atur ritme murid</h2>
-                                <p class="mt-1 text-sm text-muted-foreground">Pilih satu materi terbit untuk setiap jenis.</p>
+                                <p class="mt-1 text-sm text-muted-foreground">
+                                    Pilih 0 atau lebih materi terbit untuk setiap jenis sesuai kebutuhan kelas.
+                                </p>
                             </div>
                             <RuangBadge variant="primary">{{ selectedClass?.name }}</RuangBadge>
                         </div>
@@ -170,22 +235,63 @@ function savePlan(): void {
                             Tasklist ini sudah memiliki penyelesaian. Isinya dikunci agar riwayat tanggal tersebut tetap utuh.
                         </div>
                         <form class="space-y-5" @submit.prevent="savePlan">
-                            <div v-for="slot in planForm.materials" :key="slot.type">
-                                <label :for="`slot-${slot.type}`" class="mb-2 block text-sm font-semibold">{{ typeLabels[slot.type] }} hari ini</label>
+                            <div>
+                                <label for="slot-article" class="mb-2 block text-sm font-semibold">Artikel hari ini</label>
                                 <SearchableSelect
-                                    :id="`slot-${slot.type}`"
-                                    v-model="slot.material_id"
-                                    :options="groupedMaterials[slot.type]"
+                                    id="slot-article"
+                                    v-model="planForm.article_ids"
+                                    :options="groupedMaterials.article"
                                     value-key="id"
                                     label-key="title"
+                                    multiple
                                     :disabled="plan?.locked"
-                                    :placeholder="`Pilih ${typeLabels[slot.type].toLowerCase()}`"
-                                    :aria-label="`${typeLabels[slot.type]} hari ini`"
+                                    placeholder="Pilih satu atau lebih artikel..."
+                                    search-placeholder="Tambah artikel..."
+                                    aria-label="Artikel hari ini"
                                 />
-                                <p v-if="!groupedMaterials[slot.type].length" class="mt-1 text-xs text-muted-foreground">
-                                    Belum ada {{ typeLabels[slot.type].toLowerCase() }} terbit di pustaka.
+                                <p v-if="!groupedMaterials.article.length" class="mt-1 text-xs text-muted-foreground">
+                                    Belum ada artikel terbit di pustaka.
                                 </p>
                             </div>
+
+                            <div>
+                                <label for="slot-video" class="mb-2 block text-sm font-semibold">Video hari ini</label>
+                                <SearchableSelect
+                                    id="slot-video"
+                                    v-model="planForm.video_ids"
+                                    :options="groupedMaterials.video"
+                                    value-key="id"
+                                    label-key="title"
+                                    multiple
+                                    :disabled="plan?.locked"
+                                    placeholder="Pilih satu atau lebih video..."
+                                    search-placeholder="Tambah video..."
+                                    aria-label="Video hari ini"
+                                />
+                                <p v-if="!groupedMaterials.video.length" class="mt-1 text-xs text-muted-foreground">
+                                    Belum ada video terbit di pustaka.
+                                </p>
+                            </div>
+
+                            <div>
+                                <label for="slot-quiz" class="mb-2 block text-sm font-semibold">Kuis hari ini</label>
+                                <SearchableSelect
+                                    id="slot-quiz"
+                                    v-model="planForm.quiz_ids"
+                                    :options="groupedMaterials.quiz"
+                                    value-key="id"
+                                    label-key="title"
+                                    multiple
+                                    :disabled="plan?.locked"
+                                    placeholder="Pilih satu atau lebih kuis..."
+                                    search-placeholder="Tambah kuis..."
+                                    aria-label="Kuis hari ini"
+                                />
+                                <p v-if="!groupedMaterials.quiz.length" class="mt-1 text-xs text-muted-foreground">
+                                    Belum ada kuis terbit di pustaka.
+                                </p>
+                            </div>
+
                             <div>
                                 <label for="target-minutes" class="text-sm font-semibold">Target belajar aktif</label>
                                 <div class="mt-2 flex max-w-xs items-center gap-2">
@@ -203,11 +309,11 @@ function savePlan(): void {
                                 </div>
                             </div>
                             <div
-                                v-if="planForm.errors.plan || planForm.errors.materials"
+                                v-if="planForm.errors.plan || planForm.errors.materials || planForm.errors.article_ids || planForm.errors.video_ids || planForm.errors.quiz_ids"
                                 role="alert"
                                 class="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive"
                             >
-                                {{ planForm.errors.plan || planForm.errors.materials }}
+                                {{ planForm.errors.plan || planForm.errors.materials || planForm.errors.article_ids || planForm.errors.video_ids || planForm.errors.quiz_ids }}
                             </div>
                             <button
                                 :disabled="planForm.processing || !selectedClass || plan?.locked"
@@ -219,11 +325,12 @@ function savePlan(): void {
                     </RuangCard>
 
                     <div class="space-y-5">
+                        <!-- T2-08: Separated Student Search Box and Selected Student Listing -->
                         <RuangCard class="p-5">
                             <div class="flex items-center justify-between gap-3">
                                 <div>
                                     <h2 class="font-semibold">Murid di kelas</h2>
-                                    <p class="mt-1 text-sm text-muted-foreground">Pilih akun aktif yang menerima tasklist.</p>
+                                    <p class="mt-1 text-sm text-muted-foreground">Cari untuk menambahkan murid ke daftar kelas.</p>
                                 </div>
                                 <Users class="size-5 text-muted-foreground" aria-hidden="true" />
                             </div>
@@ -231,33 +338,97 @@ function savePlan(): void {
                                 <div v-if="!students.length" class="rounded-lg bg-muted/60 p-3 text-sm text-muted-foreground">
                                     Belum ada akun murid aktif.
                                 </div>
-                                <div v-else class="space-y-2">
-                                    <SearchableSelect
-                                        id="member-students"
-                                        v-model="memberForm.student_ids"
-                                        :options="students"
-                                        value-key="id"
-                                        label-key="name"
-                                        multiple
-                                        placeholder="Pilih murid untuk kelas ini..."
-                                        search-placeholder="Cari nama atau email murid..."
-                                        aria-label="Pilih murid di kelas"
-                                    >
-                                        <template #item="{ option, selected }">
-                                            <div class="min-w-0 flex-1">
-                                                <span :class="['block truncate', selected ? 'font-semibold' : 'font-normal']">
-                                                    {{ option.name }}
-                                                </span>
-                                                <span class="block truncate text-xs text-muted-foreground">
-                                                    {{ option.email }}
-                                                </span>
+                                <template v-else>
+                                    <!-- Dedicated Search Box -->
+                                    <div class="relative">
+                                        <label for="search-student-input" class="sr-only">Cari murid untuk ditambahkan</label>
+                                        <Search
+                                            class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                                            aria-hidden="true"
+                                        />
+                                        <input
+                                            id="search-student-input"
+                                            v-model="studentQuery"
+                                            type="text"
+                                            autocomplete="off"
+                                            placeholder="Cari nama atau email murid..."
+                                            class="w-full rounded-lg border-input bg-background pl-9 pr-3 text-sm focus:ring-ring"
+                                            @focus="studentDropdownOpen = true"
+                                            @input="studentDropdownOpen = true"
+                                            @keydown.escape="studentDropdownOpen = false"
+                                        />
+                                        <div
+                                            v-if="studentDropdownOpen"
+                                            class="absolute z-40 mt-1 max-h-52 w-full overflow-y-auto rounded-lg border border-border bg-popover py-1 text-sm text-popover-foreground shadow-lg"
+                                            role="listbox"
+                                            aria-label="Hasil pencarian murid"
+                                        >
+                                            <button
+                                                v-for="student in availableStudents"
+                                                :key="student.id"
+                                                type="button"
+                                                role="option"
+                                                class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-muted focus:bg-muted focus:outline-none"
+                                                @click="addStudent(student.id)"
+                                            >
+                                                <div class="min-w-0">
+                                                    <p class="truncate font-medium text-foreground">{{ student.name }}</p>
+                                                    <p class="truncate text-xs text-muted-foreground">{{ student.email }}</p>
+                                                </div>
+                                                <Plus class="size-4 shrink-0 text-primary" aria-hidden="true" />
+                                            </button>
+                                            <p v-if="!availableStudents.length" class="px-3 py-2.5 text-center text-xs text-muted-foreground">
+                                                {{ studentQuery.trim() ? 'Murid tidak ditemukan.' : 'Semua murid aktif sudah ditambahkan.' }}
+                                            </p>
+                                            <div class="border-t border-border px-3 py-1.5 text-right">
+                                                <button
+                                                    type="button"
+                                                    class="text-xs font-medium text-muted-foreground hover:text-foreground"
+                                                    @click="studentDropdownOpen = false"
+                                                >
+                                                    Tutup
+                                                </button>
                                             </div>
-                                        </template>
-                                    </SearchableSelect>
-                                    <p class="text-xs text-muted-foreground">
-                                        {{ memberForm.student_ids.length }} murid dipilih dari {{ students.length }} akun aktif.
-                                    </p>
-                                </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Separate Selected Students Listing -->
+                                    <div class="space-y-2" aria-label="Daftar murid terpilih">
+                                        <div class="flex items-center justify-between text-xs text-muted-foreground">
+                                            <span class="font-semibold text-foreground">Daftar murid terpilih</span>
+                                            <span>{{ selectedStudents.length }} dari {{ students.length }} murid</span>
+                                        </div>
+                                        <ul
+                                            v-if="selectedStudents.length"
+                                            class="max-h-56 divide-y divide-border overflow-y-auto rounded-lg border border-border bg-background"
+                                        >
+                                            <li
+                                                v-for="student in selectedStudents"
+                                                :key="student.id"
+                                                class="flex items-center justify-between gap-2 px-3 py-2.5 text-sm"
+                                            >
+                                                <div class="min-w-0">
+                                                    <p class="truncate font-medium text-foreground">{{ student.name }}</p>
+                                                    <p class="truncate text-xs text-muted-foreground">{{ student.email }}</p>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    :aria-label="`Hapus ${student.name}`"
+                                                    class="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                                                    @click="removeStudent(student.id)"
+                                                >
+                                                    <X class="size-4" aria-hidden="true" />
+                                                </button>
+                                            </li>
+                                        </ul>
+                                        <p
+                                            v-else
+                                            class="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground"
+                                        >
+                                            Belum ada murid yang dipilih.
+                                        </p>
+                                    </div>
+                                </template>
                                 <p v-if="memberForm.errors.student_ids" role="alert" class="text-sm text-destructive">
                                     {{ memberForm.errors.student_ids }}
                                 </p>
@@ -289,17 +460,22 @@ function savePlan(): void {
 
                         <RuangCard class="p-5">
                             <h2 class="font-semibold">Pratinjau materi</h2>
-                            <p v-if="!planForm.materials.some((slot) => slot.material_id)" class="mt-2 text-sm text-muted-foreground">
-                                Pilih artikel, video, dan kuis untuk melihat urutan belajar.
+                            <p v-if="!selectedPreviewItems.length" class="mt-2 text-sm text-muted-foreground">
+                                Pilih artikel, video, atau kuis untuk melihat urutan belajar.
                             </p>
                             <ol v-else class="mt-3 space-y-2">
-                                <li v-for="slot in planForm.materials" :key="slot.type" class="flex items-center gap-3 text-sm">
-                                    <span class="grid size-6 place-items-center rounded-full bg-secondary text-xs font-semibold">{{
-                                        slot.type === 'article' ? '1' : slot.type === 'video' ? '2' : '3'
-                                    }}</span>
-                                    <span>{{
-                                        groupedMaterials[slot.type].find((item) => item.id === slot.material_id)?.title || 'Belum dipilih'
-                                    }}</span>
+                                <li
+                                    v-for="(item, index) in selectedPreviewItems"
+                                    :key="item.id"
+                                    class="flex items-center justify-between gap-2 text-sm"
+                                >
+                                    <div class="flex min-w-0 items-center gap-2.5">
+                                        <span class="grid size-6 shrink-0 place-items-center rounded-full bg-secondary text-xs font-semibold">
+                                            {{ index + 1 }}
+                                        </span>
+                                        <span class="truncate">{{ item.title }}</span>
+                                    </div>
+                                    <RuangBadge variant="muted" class="shrink-0">{{ typeLabels[item.type] }}</RuangBadge>
                                 </li>
                             </ol>
                             <Link :href="route('student.daily-rhythm')" class="mt-4 inline-flex text-sm font-medium text-primary hover:underline"

@@ -11,6 +11,8 @@ type Quiz = {
     title: string;
     summary: string | null;
     className: string;
+    class_names?: string[];
+    quiz_duration_minutes?: number | null;
     date: string;
     questionCount: number;
     totalPoints: number;
@@ -27,6 +29,7 @@ defineProps<{
         last_page: number;
     };
     filteredMaterial: number | null;
+    enrolledClasses?: Array<{ id: number; name: string; tutor_name: string | null }>;
 }>();
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -65,13 +68,21 @@ function statusLabel(quiz: Quiz): string {
             <div v-if="quizzes.data.length" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 <RuangCard v-for="quiz in quizzes.data" :key="quiz.id" class="flex h-full flex-col p-5">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <RuangBadge :variant="quiz.status === 'completed' ? 'success' : 'muted'">{{ statusLabel(quiz) }}</RuangBadge>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <RuangBadge v-for="cName in quiz.class_names?.length ? quiz.class_names : [quiz.className]" :key="cName" variant="primary">
+                                {{ cName }}
+                            </RuangBadge>
+                            <RuangBadge :variant="quiz.status === 'completed' ? 'success' : 'muted'">{{ statusLabel(quiz) }}</RuangBadge>
+                        </div>
                         <ClipboardCheck class="size-5 text-primary" aria-hidden="true" />
                     </div>
                     <h2 class="mt-4 text-lg font-semibold leading-6">{{ quiz.title }}</h2>
                     <p v-if="quiz.summary" class="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">{{ quiz.summary }}</p>
                     <p class="mt-3 text-sm text-muted-foreground">{{ quiz.className }} · {{ quiz.date }}</p>
-                    <p class="mt-1 text-sm text-muted-foreground">{{ quiz.questionCount }} soal · {{ quiz.totalPoints }} poin</p>
+                    <p class="mt-1 text-sm text-muted-foreground">
+                        {{ quiz.questionCount }} soal · {{ quiz.totalPoints }} poin
+                        <span v-if="quiz.quiz_duration_minutes"> · {{ quiz.quiz_duration_minutes }} menit</span>
+                    </p>
                     <p v-if="quiz.status === 'completed'" class="mt-4 font-semibold text-success">Nilai {{ quiz.score }} / {{ quiz.totalPoints }}</p>
                     <p v-else-if="quiz.status === 'awaiting_review'" class="mt-4 text-sm text-muted-foreground">
                         Jawaban sudah dikirim. Nilai akhir tersedia setelah tutor menilai esai.

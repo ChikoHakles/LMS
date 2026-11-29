@@ -18,7 +18,7 @@ const props = defineProps<{
     date: string;
     classes: Array<{ id: number; name: string }>;
     selectedClassId: number | null;
-    summary: { completed: number; total: number; prayersCompleted: number; materialsCompleted: number };
+    summary: { completed: number; total: number; prayersCompleted: number; materialsCompleted: number; materialsTotal?: number };
     prayers: Prayer[];
     plan: { id: number; className: string; targetMinutes: number; activeMinutes: number; materials: MaterialStep[] } | null;
 }>();
@@ -142,7 +142,7 @@ function updatePrayer(change: { prayer: string; completed: boolean }): void {
                         <RuangBadge :variant="completionPercent === 100 ? 'success' : 'muted'">{{ completionPercent }}%</RuangBadge>
                     </div>
                     <p class="mt-1 text-sm text-muted-foreground">
-                        {{ summary.prayersCompleted }}/5 sholat · {{ summary.materialsCompleted }}/3 materi
+                        {{ summary.prayersCompleted }}/5 sholat · {{ summary.materialsCompleted }}/{{ summary.materialsTotal ?? 3 }} materi
                     </p>
                     <div
                         class="mt-4 h-3.5 overflow-hidden rounded-full bg-muted/80 p-0.5 shadow-inner"
@@ -160,7 +160,6 @@ function updatePrayer(change: { prayer: string; completed: boolean }): void {
                 </div>
             </RuangCard>
 
-            <PrayerTracker :prayers="prayers" @toggle="updatePrayer" />
             <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(18rem,0.75fr)]">
                 <MaterialChecklist :materials="plan?.materials ?? []" />
                 <div class="space-y-5">
@@ -176,6 +175,8 @@ function updatePrayer(change: { prayer: string; completed: boolean }): void {
                     </RuangCard>
                 </div>
             </div>
+
+            <PrayerTracker :prayers="prayers" @toggle="updatePrayer" />
         </div>
     </AppLayout>
 </template>

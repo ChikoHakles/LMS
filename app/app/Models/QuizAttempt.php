@@ -11,15 +11,21 @@ class QuizAttempt extends Model
 {
     use HasFactory;
 
+    public const STATUS_IN_PROGRESS = 'in_progress';
+
     public const STATUS_AWAITING_REVIEW = 'awaiting_review';
 
     public const STATUS_COMPLETED = 'completed';
 
-    protected $fillable = ['material_id', 'student_id', 'daily_plan_material_id', 'status', 'submitted_at', 'score'];
+    protected $fillable = ['material_id', 'student_id', 'daily_plan_material_id', 'status', 'started_at', 'submitted_at', 'score'];
 
     protected function casts(): array
     {
-        return ['submitted_at' => 'datetime', 'score' => 'decimal:2'];
+        return [
+            'started_at' => 'datetime',
+            'submitted_at' => 'datetime',
+            'score' => 'decimal:2',
+        ];
     }
 
     public function material(): BelongsTo
