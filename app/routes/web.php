@@ -35,6 +35,7 @@ Route::middleware(['auth', 'account.active', 'verified'])->group(function () {
 
     Route::prefix('tutor')->name('tutor.')->middleware('role:tutor')->group(function () {
         Route::get('daily-plans', [DailyPlanController::class, 'index'])->name('daily-plans.index');
+        Route::get('daily-plans/rhythm-preview', [DailyPlanController::class, 'previewRhythm'])->name('daily-plans.rhythm-preview');
         Route::post('classes', [DailyPlanController::class, 'storeClass'])->name('classes.store');
         Route::put('classes/{learningClass}/students', [DailyPlanController::class, 'updateStudents'])->name('classes.students.update');
         Route::post('daily-plans', [DailyPlanController::class, 'store'])->name('daily-plans.store');

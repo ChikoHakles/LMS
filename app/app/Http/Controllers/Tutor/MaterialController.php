@@ -160,12 +160,37 @@ class MaterialController extends Controller
     public function show(Material $material): Response
     {
         Gate::authorize('view', $material);
-        abort_unless(in_array($material->type, [Material::TYPE_ARTICLE, Material::TYPE_VIDEO], true), 404);
+        abort_unless(in_array($material->type, [Material::TYPE_ARTICLE, Material::TYPE_VIDEO, Material::TYPE_QUIZ], true), 404);
 
         if ($material->type === Material::TYPE_VIDEO) {
             return Inertia::render('materials/Show', [
                 'material' => $material->only(['id', 'type', 'title', 'summary', 'status', 'published_at', 'youtube_video_id']) + [
                     'embedUrl' => $material->youtubeEmbedUrl(),
+                ],
+                'canEdit' => true,
+            ]);
+        }
+
+        if ($material->type === Material::TYPE_QUIZ) {
+            $questions = $material->quizQuestions()
+                ->with(['choices' => fn ($q) => $q->orderBy('position')])
+                ->orderBy('position')
+                ->get();
+
+            return Inertia::render('materials/Show', [
+                'material' => $material->only(['id', 'type', 'title', 'summary', 'status', 'published_at', 'quiz_duration_minutes']) + [
+                    'questions' => $questions->map(fn ($question) => [
+                        'id' => $question->id,
+                        'type' => $question->type,
+                        'prompt' => $question->prompt,
+                        'points' => (float) $question->points,
+                        'position' => (int) $question->position,
+                        'choices' => $question->choices->map(fn ($choice) => [
+                            'id' => $choice->id,
+                            'label' => $choice->label,
+                            'is_correct' => (bool) $choice->is_correct,
+                        ])->values()->all(),
+                    ])->values()->all(),
                 ],
                 'canEdit' => true,
             ]);

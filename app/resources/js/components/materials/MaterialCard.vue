@@ -78,7 +78,7 @@ const categoryStyles = {
                 <PencilLine class="size-4" aria-hidden="true" /> Edit
             </Link>
             <Link
-                v-if="!readOnly && (material.type === 'article' || material.type === 'video')"
+                v-if="!readOnly"
                 :href="route('tutor.materials.show', { material: material.id })"
                 class="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
             >

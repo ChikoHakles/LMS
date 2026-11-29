@@ -5,7 +5,15 @@ import { Link } from '@inertiajs/vue3';
 import { BookOpen, Check, ClipboardCheck, Play } from 'lucide-vue-next';
 
 type MaterialStep = { id: number; type: 'article' | 'video' | 'quiz'; title: string; summary: string | null; completed: boolean; href: string };
-defineProps<{ materials: MaterialStep[] }>();
+withDefaults(
+    defineProps<{
+        materials: MaterialStep[];
+        previewMode?: boolean;
+    }>(),
+    {
+        previewMode: false,
+    },
+);
 const labels = { article: 'Artikel', video: 'Video', quiz: 'Kuis' };
 const icons = { article: BookOpen, video: Play, quiz: ClipboardCheck };
 </script>
@@ -18,7 +26,7 @@ const icons = { article: BookOpen, video: Play, quiz: ClipboardCheck };
                 <p class="mt-1 text-sm text-muted-foreground">Buka setiap materi melalui tasklist dan tandai selesai dari halaman belajarnya.</p>
             </div>
             <span class="rounded-full bg-secondary px-3 py-1 text-xs font-semibold"
-                >{{ materials.filter((item) => item.completed).length }}/3 selesai</span
+                >{{ materials.filter((item) => item.completed).length }}/{{ materials.length }} selesai</span
             >
         </div>
         <div v-if="!materials.length" class="mt-5 rounded-xl border border-dashed border-border px-4 py-8 text-center">
@@ -40,13 +48,15 @@ const icons = { article: BookOpen, video: Play, quiz: ClipboardCheck };
                 </div>
                 <Link :href="item.href" class="rounded-lg border border-border px-4 py-2 text-sm font-semibold hover:bg-muted">
                     {{
-                        item.completed
-                            ? 'Buka lagi'
-                            : item.type === 'quiz'
-                              ? 'Kerjakan kuis'
-                              : item.type === 'video'
-                                ? 'Tonton video'
-                                : 'Baca artikel'
+                        previewMode
+                            ? 'Pratinjau'
+                            : item.completed
+                              ? 'Buka lagi'
+                              : item.type === 'quiz'
+                                ? 'Kerjakan kuis'
+                                : item.type === 'video'
+                                  ? 'Tonton video'
+                                  : 'Baca artikel'
                     }}
                 </Link>
                 <Check v-if="item.completed" class="size-5 text-success" aria-label="Sudah selesai" />

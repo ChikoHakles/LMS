@@ -14,24 +14,49 @@ import { computed } from 'vue';
 type Prayer = { id: string; label: string; completed: boolean };
 type MaterialStep = { id: number; type: 'article' | 'video' | 'quiz'; title: string; summary: string | null; completed: boolean; href: string };
 
-const props = defineProps<{
-    date: string;
-    classes: Array<{ id: number; name: string }>;
-    selectedClassId: number | null;
-    summary: { completed: number; total: number; prayersCompleted: number; materialsCompleted: number; materialsTotal?: number };
-    prayers: Prayer[];
-    plan: { id: number; className: string; targetMinutes: number; activeMinutes: number; materials: MaterialStep[] } | null;
-}>();
+const props = withDefaults(
+    defineProps<{
+        date: string;
+        classes: Array<{ id: number; name: string }>;
+        selectedClassId: number | null;
+        summary: { completed: number; total: number; prayersCompleted: number; materialsCompleted: number; materialsTotal?: number };
+        prayers: Prayer[];
+        plan: { id: number; className: string; targetMinutes: number; activeMinutes: number; materials: MaterialStep[] } | null;
+        previewMode?: boolean;
+    }>(),
+    {
+        previewMode: false,
+    },
+);
 const page = usePage<SharedData & { flash: { status?: string } }>();
 const completionPercent = computed(() => (props.summary.total ? Math.round((props.summary.completed / props.summary.total) * 100) : 0));
-const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Beranda', href: route('dashboard') },
-    { title: 'Ritme hari ini', href: route('student.daily-rhythm') },
-];
+const breadcrumbs = computed<BreadcrumbItem[]>(() =>
+    props.previewMode
+        ? [
+              {
+                  title: 'Tasklist harian',
+                  href: route('tutor.daily-plans.index', {
+                      class_id: props.selectedClassId ?? undefined,
+                      date: props.date,
+                  }),
+              },
+              {
+                  title: 'Pratinjau Ritme hari ini',
+                  href: route('tutor.daily-plans.rhythm-preview', {
+                      class_id: props.selectedClassId ?? undefined,
+                      date: props.date,
+                  }),
+              },
+          ]
+        : [
+              { title: 'Beranda', href: route('dashboard') },
+              { title: 'Ritme hari ini', href: route('student.daily-rhythm') },
+          ],
+);
 
 function changeSelection(field: 'class_id' | 'date', value: string): void {
     router.get(
-        route('student.daily-rhythm'),
+        route(props.previewMode ? 'tutor.daily-plans.rhythm-preview' : 'student.daily-rhythm'),
         {
             class_id: field === 'class_id' ? value || undefined : (props.selectedClassId ?? undefined),
             date: field === 'date' ? value : props.date,
@@ -41,6 +66,7 @@ function changeSelection(field: 'class_id' | 'date', value: string): void {
 }
 
 function updatePrayer(change: { prayer: string; completed: boolean }): void {
+    if (props.previewMode) return;
     router.put(
         route('student.prayer-logs.update'),
         {
@@ -66,10 +92,26 @@ function updatePrayer(change: { prayer: string; completed: boolean }): void {
                         Selesaikan langkah kecil satu per satu. Checklist tersimpan untuk tanggal yang kamu pilih.
                     </p>
                 </div>
-                <Link :href="route('student.materials.index')" class="rounded-lg border border-border px-4 py-2.5 text-sm font-medium hover:bg-muted">
-                    Pustaka materi
+                <Link
+                    :href="
+                        previewMode
+                            ? route('tutor.daily-plans.index', { class_id: selectedClassId ?? undefined, date })
+                            : route('student.materials.index')
+                    "
+                    class="rounded-lg border border-border px-4 py-2.5 text-sm font-medium hover:bg-muted"
+                >
+                    {{ previewMode ? 'Kembali ke Tasklist harian' : 'Pustaka materi' }}
                 </Link>
             </header>
+
+            <div
+                v-if="previewMode"
+                role="status"
+                aria-live="polite"
+                class="rounded-lg border border-primary/30 bg-primary/10 px-4 py-3 text-sm text-foreground"
+            >
+                Mode pratinjau tutor — Tampilan ini menunjukkan urutan Ritme hari ini yang dilihat murid untuk kelas dan tanggal terpilih.
+            </div>
 
             <div
                 v-if="page.props.flash?.status"
@@ -95,7 +137,7 @@ function updatePrayer(change: { prayer: string; completed: boolean }): void {
                     />
                 </div>
                 <div v-else class="rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
-                    Kamu belum terdaftar di kelas.
+                    {{ previewMode ? 'Belum ada kelas yang dibuat.' : 'Kamu belum terdaftar di kelas.' }}
                 </div>
                 <label class="space-y-2 text-sm font-medium">
                     <span>Tanggal ritme</span>
@@ -161,7 +203,7 @@ function updatePrayer(change: { prayer: string; completed: boolean }): void {
             </RuangCard>
 
             <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(18rem,0.75fr)]">
-                <MaterialChecklist :materials="plan?.materials ?? []" />
+                <MaterialChecklist :materials="plan?.materials ?? []" :preview-mode="previewMode" />
                 <div class="space-y-5">
                     <StudyTime :target-minutes="plan?.targetMinutes ?? 0" :active-minutes="plan?.activeMinutes ?? 0" />
                     <RuangCard class="space-y-3 p-5">
@@ -176,7 +218,7 @@ function updatePrayer(change: { prayer: string; completed: boolean }): void {
                 </div>
             </div>
 
-            <PrayerTracker :prayers="prayers" @toggle="updatePrayer" />
+            <PrayerTracker :prayers="prayers" :read-only="previewMode" @toggle="updatePrayer" />
         </div>
     </AppLayout>
 </template>

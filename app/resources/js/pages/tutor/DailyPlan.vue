@@ -478,7 +478,9 @@ function savePlan(): void {
                                     <RuangBadge variant="muted" class="shrink-0">{{ typeLabels[item.type] }}</RuangBadge>
                                 </li>
                             </ol>
-                            <Link :href="route('student.daily-rhythm')" class="mt-4 inline-flex text-sm font-medium text-primary hover:underline"
+                            <Link
+                                :href="route('tutor.daily-plans.rhythm-preview', { class_id: selectedClass?.id, date })"
+                                class="mt-4 inline-flex text-sm font-medium text-primary hover:underline"
                                 >Lihat Ritme hari ini →</Link
                             >
                         </RuangCard>

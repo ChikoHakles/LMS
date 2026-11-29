@@ -18,6 +18,15 @@ use Inertia\Response;
 
 class DailyPlanController extends Controller
 {
+    /** Human-readable labels are intentionally fixed with the five supported prayer IDs. */
+    private const PRAYER_LABELS = [
+        'subuh' => 'Subuh',
+        'zuhur' => 'Zuhur',
+        'asar' => 'Asar',
+        'magrib' => 'Magrib',
+        'isya' => 'Isya',
+    ];
+
     public function index(Request $request): Response
     {
         $filters = $request->validate([
@@ -72,6 +81,66 @@ class DailyPlanController extends Controller
             'materials' => Material::query()->ownedBy($tutor)->published()->orderBy('type')->orderBy('title')
                 ->get(['id', 'type', 'title']),
             'prayers' => ['subuh', 'zuhur', 'asar', 'magrib', 'isya'],
+        ]);
+    }
+
+    public function previewRhythm(Request $request): Response
+    {
+        $filters = $request->validate([
+            'class_id' => ['nullable', 'integer'],
+            'date' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        $tutor = $request->user();
+        $classes = LearningClass::query()
+            ->where('tutor_id', $tutor->getKey())
+            ->orderBy('name')
+            ->get(['id', 'name']);
+        $selectedClass = isset($filters['class_id'])
+            ? $classes->firstWhere('id', (int) $filters['class_id'])
+            : $classes->first();
+        if (isset($filters['class_id']) && ! $selectedClass) {
+            abort(404);
+        }
+
+        $date = $filters['date'] ?? now('Asia/Jakarta')->toDateString();
+        $plan = $selectedClass?->dailyPlans()
+            ->whereDate('plan_date', $date)
+            ->with(['materials.material'])
+            ->first();
+        $materialsTotal = $plan ? $plan->materials->count() : 0;
+
+        return Inertia::render('student/DailyRhythm', [
+            'previewMode' => true,
+            'date' => $date,
+            'classes' => $classes,
+            'selectedClassId' => $selectedClass?->id,
+            'summary' => [
+                'completed' => 0,
+                'total' => count(self::PRAYER_LABELS) + $materialsTotal,
+                'prayersCompleted' => 0,
+                'materialsCompleted' => 0,
+                'materialsTotal' => $materialsTotal,
+            ],
+            'prayers' => collect(self::PRAYER_LABELS)->map(fn ($label, $id) => [
+                'id' => $id,
+                'label' => $label,
+                'completed' => false,
+            ])->values(),
+            'plan' => $plan ? [
+                'id' => $plan->id,
+                'className' => $selectedClass->name,
+                'targetMinutes' => $plan->target_minutes,
+                'activeMinutes' => 0,
+                'materials' => $plan->materials->map(fn ($slot) => [
+                    'id' => $slot->id,
+                    'type' => $slot->type,
+                    'materialId' => $slot->material_id,
+                    'title' => $slot->material->title,
+                    'summary' => $slot->material->summary,
+                    'completed' => false,
+                    'href' => route('tutor.materials.show', ['material' => $slot->material_id], false),
+                ])->values(),
+            ] : null,
         ]);
     }
 

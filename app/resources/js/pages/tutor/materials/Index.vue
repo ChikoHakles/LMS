@@ -97,21 +97,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                         <div class="mt-5 flex flex-col gap-3">
                             <Link
                                 :href="route('tutor.materials.article.create')"
-                                class="inline-flex items-center justify-center gap-2 rounded-lg border border-border px-4 py-2.5 text-sm font-semibold hover:bg-muted"
+                                class="inline-flex items-center justify-center gap-2 rounded-lg border border-white/30 bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
                                 @click="showCreateModal = false"
                             >
                                 <Plus class="size-4" aria-hidden="true" /> Buat artikel
                             </Link>
                             <Link
                                 :href="route('tutor.materials.video.create')"
-                                class="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+                                class="inline-flex items-center justify-center gap-2 rounded-lg border border-white/30 bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
                                 @click="showCreateModal = false"
                             >
                                 <Plus class="size-4" aria-hidden="true" /> Buat video
                             </Link>
                             <Link
                                 :href="route('tutor.materials.quiz.create')"
-                                class="inline-flex items-center justify-center gap-2 rounded-lg border border-border px-4 py-2.5 text-sm font-semibold hover:bg-muted"
+                                class="inline-flex items-center justify-center gap-2 rounded-lg border border-white/30 bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
                                 @click="showCreateModal = false"
                             >
                                 <ClipboardList class="size-4" aria-hidden="true" /> Buat kuis

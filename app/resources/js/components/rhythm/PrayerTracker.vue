@@ -3,10 +3,19 @@ import RuangCard from '@/components/ruang/RuangCard.vue';
 import { Circle } from 'lucide-vue-next';
 
 type Prayer = { id: string; label: string; completed: boolean };
-defineProps<{ prayers: Prayer[] }>();
+const props = withDefaults(
+    defineProps<{
+        prayers: Prayer[];
+        readOnly?: boolean;
+    }>(),
+    {
+        readOnly: false,
+    },
+);
 const emit = defineEmits<{ toggle: [change: { prayer: string; completed: boolean }] }>();
 
 function update(prayer: Prayer, event: Event): void {
+    if (props.readOnly) return;
     emit('toggle', { prayer: prayer.id, completed: (event.target as HTMLInputElement).checked });
 }
 </script>
@@ -24,17 +33,21 @@ function update(prayer: Prayer, event: Event): void {
             <label
                 v-for="prayer in prayers"
                 :key="prayer.id"
-                class="hover-lift flex cursor-pointer items-center gap-3 rounded-2xl border p-3.5 transition-all"
-                :class="
+                class="flex items-center gap-3 rounded-2xl border p-3.5 transition-all"
+                :class="[
+                    readOnly ? 'cursor-default' : 'hover-lift cursor-pointer',
                     prayer.completed
                         ? 'border-[#24EA9B] bg-[#E6FBF2]/80 text-[#0D7A4D] shadow-sm dark:border-[#24EA9B]/60 dark:bg-[#064E3B]/40 dark:text-[#6EE7B7]'
-                        : 'border-border bg-card hover:bg-muted/50'
-                "
+                        : readOnly
+                          ? 'border-border bg-card'
+                          : 'border-border bg-card hover:bg-muted/50',
+                ]"
             >
                 <input
                     class="peer sr-only"
                     type="checkbox"
                     :checked="prayer.completed"
+                    :disabled="readOnly"
                     :aria-label="`Tandai ${prayer.label} selesai`"
                     @change="update(prayer, $event)"
                 />

@@ -186,6 +186,10 @@
     select {
         min-height: 3rem;
     }
+    :where(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset'])) {
+        padding-inline: 0.75rem;
+        padding-block: 0.5rem;
+    }
     textarea {
         border: 1px solid hsl(var(--input));
         padding: 0.75rem;

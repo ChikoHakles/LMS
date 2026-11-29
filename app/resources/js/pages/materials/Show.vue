@@ -8,12 +8,28 @@ import type { StudyTimerContext } from '@/composables/useStudyTimer';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem, SharedData } from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, Check, PencilLine, Play } from 'lucide-vue-next';
+import { ArrowLeft, Check, ClipboardList, PencilLine, Play } from 'lucide-vue-next';
+import { computed } from 'vue';
+
+type QuizChoice = {
+    id: number;
+    label: string;
+    is_correct: boolean;
+};
+
+type QuizQuestion = {
+    id: number;
+    type: 'choice' | 'essay';
+    prompt: string;
+    points: number;
+    position: number;
+    choices: QuizChoice[];
+};
 
 const props = defineProps<{
     material: {
         id: number;
-        type: 'article' | 'video';
+        type: 'article' | 'video' | 'quiz';
         title: string;
         summary: string | null;
         status?: 'draft' | 'published';
@@ -21,6 +37,8 @@ const props = defineProps<{
         blocks?: ArticleBlock[] | null;
         youtube_video_id?: string | null;
         embedUrl?: string | null;
+        quiz_duration_minutes?: number | null;
+        questions?: QuizQuestion[];
     };
     canEdit: boolean;
     assignmentId?: number | null;
@@ -30,22 +48,39 @@ const props = defineProps<{
 const page = usePage<SharedData & { flash: { status?: string } }>();
 const completion = useForm({});
 
+const questions = computed(() => props.material.questions ?? []);
+const totalPoints = computed(() => questions.value.reduce((sum, question) => sum + Number(question.points ?? 0), 0));
+
+function choiceLetter(index: number): string {
+    let n = index;
+    let label = '';
+    do {
+        label = String.fromCharCode(65 + (n % 26)) + label;
+        n = Math.floor(n / 26) - 1;
+    } while (n >= 0);
+    return label;
+}
+
 function markComplete(): void {
     if (!props.assignmentId || props.completed) return;
     completion.put(route('student.daily-plan-materials.complete', props.assignmentId), { preserveScroll: true });
 }
 
-const editHref = props.material.type === 'video'
-    ? route('tutor.materials.video.edit', props.material.id)
-    : route('tutor.materials.edit', props.material.id);
+const editHref = computed(() =>
+    props.material.type === 'video'
+        ? route('tutor.materials.video.edit', props.material.id)
+        : props.material.type === 'quiz'
+          ? route('tutor.materials.quiz.edit', props.material.id)
+          : route('tutor.materials.edit', props.material.id),
+);
 
-const breadcrumbs: BreadcrumbItem[] = [
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: 'Pustaka materi', href: props.canEdit ? route('tutor.materials.index') : route('student.materials.index') },
     {
-        title: props.material.type === 'video' ? 'Tonton video' : 'Baca artikel',
+        title: props.material.type === 'quiz' ? 'Pratinjau kuis' : props.material.type === 'video' ? 'Tonton video' : 'Baca artikel',
         href: route(props.canEdit ? 'tutor.materials.show' : 'student.materials.show', props.material.id),
     },
-];
+]);
 </script>
 
 <template>
@@ -82,7 +117,7 @@ const breadcrumbs: BreadcrumbItem[] = [
             <RuangCard class="p-6 sm:p-10">
                 <header class="mx-auto mb-8 max-w-3xl border-b border-border pb-6">
                     <p class="text-sm font-semibold uppercase tracking-[0.16em] text-primary">
-                        {{ material.type === 'video' ? 'Video' : 'Artikel' }}
+                        {{ material.type === 'quiz' ? 'Kuis' : material.type === 'video' ? 'Video' : 'Artikel' }}
                     </p>
                     <h1 class="mt-3 text-3xl font-bold leading-tight tracking-tight sm:text-4xl">{{ material.title }}</h1>
                     <div v-if="material.summary" class="mt-4 text-lg leading-7 text-muted-foreground">
@@ -109,6 +144,71 @@ const breadcrumbs: BreadcrumbItem[] = [
                         <p class="mt-3 font-medium">Video belum tersedia</p>
                     </div>
                 </div>
+                <section v-else-if="material.type === 'quiz'" aria-label="Pratinjau soal kuis" class="mx-auto max-w-3xl space-y-6">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <RuangBadge variant="muted">{{ questions.length }} soal</RuangBadge>
+                        <RuangBadge variant="primary">Total {{ totalPoints }} poin</RuangBadge>
+                        <RuangBadge variant="muted">
+                            {{ material.quiz_duration_minutes ? `${material.quiz_duration_minutes} menit` : 'Tanpa batas waktu' }}
+                        </RuangBadge>
+                    </div>
+
+                    <div
+                        v-if="!questions.length"
+                        class="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/40 px-6 py-12 text-center"
+                    >
+                        <ClipboardList class="size-8 text-muted-foreground" aria-hidden="true" />
+                        <p class="mt-3 font-medium text-foreground">Belum ada soal pada kuis ini.</p>
+                    </div>
+
+                    <ol v-else class="space-y-4">
+                        <li
+                            v-for="(question, index) in questions"
+                            :key="question.id"
+                            class="rounded-xl border border-border bg-background/60 p-5"
+                        >
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="text-sm font-semibold text-foreground">Soal {{ index + 1 }}</span>
+                                    <RuangBadge variant="muted">
+                                        {{ question.type === 'choice' ? 'Pilihan ganda' : 'Esai' }}
+                                    </RuangBadge>
+                                </div>
+                                <RuangBadge variant="primary">{{ question.points }} poin</RuangBadge>
+                            </div>
+
+                            <div class="mt-3 text-base text-foreground">
+                                <LatexViewer :content="question.prompt" />
+                            </div>
+
+                            <ol v-if="question.type === 'choice'" class="mt-4 space-y-2">
+                                <li
+                                    v-for="(choice, choiceIndex) in question.choices"
+                                    :key="choice.id"
+                                    class="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-sm"
+                                    :class="
+                                        choice.is_correct
+                                            ? 'border-success/50 bg-success-soft/60 text-foreground'
+                                            : 'border-border bg-card text-foreground'
+                                    "
+                                >
+                                    <div class="flex min-w-0 flex-1 items-baseline gap-2.5">
+                                        <span class="shrink-0 font-semibold text-muted-foreground">{{ choiceLetter(choiceIndex) }}.</span>
+                                        <LatexViewer :content="choice.label" inline />
+                                    </div>
+                                    <RuangBadge v-if="choice.is_correct" variant="success">Kunci jawaban</RuangBadge>
+                                </li>
+                            </ol>
+
+                            <div
+                                v-else
+                                class="mt-4 rounded-lg border border-dashed border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground"
+                            >
+                                Area jawaban esai murid (dinilai manual oleh tutor).
+                            </div>
+                        </li>
+                    </ol>
+                </section>
                 <ArticleRenderer v-else :blocks="material.blocks ?? null" />
             </RuangCard>
             <div v-if="!canEdit && assignmentId" class="flex flex-wrap items-center gap-3">

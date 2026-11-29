@@ -2,11 +2,12 @@
 import LatexViewer from '@/components/common/LatexViewer.vue';
 import RuangBadge from '@/components/ruang/RuangBadge.vue';
 import RuangCard from '@/components/ruang/RuangCard.vue';
+import SearchableSelect from '@/components/ui/SearchableSelect.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem, SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, Check, ChevronRight, ClipboardCheck, Send, X } from 'lucide-vue-next';
-import { onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Check, ChevronRight, ClipboardCheck, RotateCcw, Send, X } from 'lucide-vue-next';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 
 type QuizSummary = {
     id: number;
@@ -48,7 +49,7 @@ type StudentRecord = {
     essay_answers: EssayAnswerRecord[];
 };
 
-withDefaults(
+const props = withDefaults(
     defineProps<{
         quizzes?: QuizSummary[];
         selectedQuiz?: QuizSummary | null;
@@ -60,6 +61,152 @@ withDefaults(
         selectedQuiz: null,
         studentRecords: () => [],
         pendingAnswers: () => [],
+    },
+);
+
+const NO_CLASS_VALUE = '__no_class__';
+type SortField = 'name' | 'class' | 'status' | 'score';
+type SortDirection = 'asc' | 'desc';
+
+const STATUS_ORDER: Record<StudentRecord['status_key'], number> = {
+    not_started: 0,
+    in_progress: 1,
+    pending_grading: 2,
+    graded: 3,
+};
+
+const statusOptions: Array<{ value: StudentRecord['status_key']; label: string }> = [
+    { value: 'not_started', label: 'Belum Mengerjakan' },
+    { value: 'in_progress', label: 'Sedang Mengerjakan' },
+    { value: 'pending_grading', label: 'Menunggu Penilaian' },
+    { value: 'graded', label: 'Dinilai' },
+];
+
+const sortOptions: Array<{ value: SortField; label: string }> = [
+    { value: 'name', label: 'Nama' },
+    { value: 'class', label: 'Kelas' },
+    { value: 'status', label: 'Status' },
+    { value: 'score', label: 'Nilai' },
+];
+
+const selectedClasses = ref<string[]>([]);
+const selectedStatuses = ref<StudentRecord['status_key'][]>([]);
+const sortBy = ref<SortField>('name');
+const sortDir = ref<SortDirection>('asc');
+
+const classOptions = computed<Array<{ value: string; label: string }>>(() => {
+    const unique = new Set<string>();
+    let hasNoClass = false;
+
+    for (const record of props.studentRecords) {
+        if (!record.class_names.length) {
+            hasNoClass = true;
+            continue;
+        }
+        for (const className of record.class_names) {
+            unique.add(className);
+        }
+    }
+
+    const sorted = Array.from(unique)
+        .sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }))
+        .map((name) => ({ value: name, label: name }));
+
+    if (hasNoClass) {
+        sorted.push({ value: NO_CLASS_VALUE, label: 'Tanpa Kelas' });
+    }
+
+    return sorted;
+});
+
+const hasActiveFilters = computed(() => selectedClasses.value.length > 0 || selectedStatuses.value.length > 0);
+
+function resetFilters(): void {
+    selectedClasses.value = [];
+    selectedStatuses.value = [];
+}
+
+function toggleSort(field: SortField): void {
+    if (sortBy.value === field) {
+        sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc';
+    } else {
+        sortBy.value = field;
+        sortDir.value = 'asc';
+    }
+}
+
+function toggleSortDirection(): void {
+    sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc';
+}
+
+function ariaSort(field: SortField): 'ascending' | 'descending' | 'none' {
+    if (sortBy.value !== field) return 'none';
+    return sortDir.value === 'asc' ? 'ascending' : 'descending';
+}
+
+const filteredStudentRecords = computed<StudentRecord[]>(() => {
+    const classes = selectedClasses.value;
+    const statuses = selectedStatuses.value;
+
+    const filtered = props.studentRecords.filter((record) => {
+        if (classes.length > 0) {
+            const matchesClass =
+                record.class_names.length === 0
+                    ? classes.includes(NO_CLASS_VALUE)
+                    : record.class_names.some((className) => classes.includes(className));
+            if (!matchesClass) return false;
+        }
+
+        if (statuses.length > 0 && !statuses.includes(record.status_key)) {
+            return false;
+        }
+
+        return true;
+    });
+
+    const dir = sortDir.value === 'asc' ? 1 : -1;
+
+    return [...filtered].sort((a, b) => {
+        const nameCmp = a.student_name.localeCompare(b.student_name, 'id', { sensitivity: 'base' });
+
+        if (sortBy.value === 'name') {
+            return nameCmp * dir;
+        }
+
+        if (sortBy.value === 'class') {
+            const aHasClass = a.class_names.length > 0;
+            const bHasClass = b.class_names.length > 0;
+            if (!aHasClass && !bHasClass) return nameCmp;
+            if (!aHasClass) return 1;
+            if (!bHasClass) return -1;
+
+            const aClass = [...a.class_names].sort((x, y) => x.localeCompare(y, 'id', { sensitivity: 'base' })).join(', ');
+            const bClass = [...b.class_names].sort((x, y) => x.localeCompare(y, 'id', { sensitivity: 'base' })).join(', ');
+            const classCmp = aClass.localeCompare(bClass, 'id', { sensitivity: 'base' });
+            return classCmp !== 0 ? classCmp * dir : nameCmp;
+        }
+
+        if (sortBy.value === 'status') {
+            const statusCmp = STATUS_ORDER[a.status_key] - STATUS_ORDER[b.status_key];
+            return statusCmp !== 0 ? statusCmp * dir : nameCmp;
+        }
+
+        // score: null values always at the end regardless of asc/desc
+        if (a.final_score === null && b.final_score === null) return nameCmp;
+        if (a.final_score === null) return 1;
+        if (b.final_score === null) return -1;
+        const scoreCmp = a.final_score - b.final_score;
+        return scoreCmp !== 0 ? scoreCmp * dir : nameCmp;
+    });
+});
+
+watch(
+    () => props.selectedQuiz?.id,
+    () => {
+        selectedClasses.value = [];
+        selectedStatuses.value = [];
+        sortBy.value = 'name';
+        sortDir.value = 'asc';
     },
 );
 
@@ -205,54 +352,190 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape));
                     <p class="mt-1 text-sm text-muted-foreground">Tugaskan kuis ini ke kelas melalui Tasklist harian agar murid muncul di sini.</p>
                 </RuangCard>
 
-                <RuangCard v-else class="overflow-hidden p-0">
-                    <div class="overflow-x-auto">
-                        <table class="w-full min-w-[44rem] text-left text-sm">
-                            <thead class="bg-muted/50 text-muted-foreground">
-                                <tr>
-                                    <th class="px-5 py-3 font-medium">Murid</th>
-                                    <th class="px-5 py-3 font-medium">Kelas</th>
-                                    <th class="px-5 py-3 font-medium">Status</th>
-                                    <th class="px-5 py-3 font-medium">Nilai</th>
-                                    <th class="px-5 py-3 text-right font-medium">Aksi</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-border">
-                                <tr v-for="record in studentRecords" :key="record.student_id" class="hover:bg-muted/30">
-                                    <td class="px-5 py-4">
-                                        <p class="font-medium text-foreground">{{ record.student_name }}</p>
-                                        <p class="text-xs text-muted-foreground">{{ record.student_email }}</p>
-                                    </td>
-                                    <td class="px-5 py-4 text-muted-foreground">
-                                        {{ record.class_names.length ? record.class_names.join(', ') : '—' }}
-                                    </td>
-                                    <td class="px-5 py-4">
-                                        <RuangBadge :variant="statusBadgeVariant(record.status_key)">
-                                            {{ record.status_label }}
-                                        </RuangBadge>
-                                    </td>
-                                    <td class="whitespace-nowrap px-5 py-4 font-semibold text-foreground">
-                                        <template v-if="record.final_score !== null">
-                                            {{ record.final_score }} / {{ record.max_score }}
-                                        </template>
-                                        <span v-else class="text-muted-foreground">—</span>
-                                    </td>
-                                    <td class="px-5 py-4 text-right">
-                                        <button
-                                            v-if="record.essay_answers.length > 0"
-                                            type="button"
-                                            class="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
-                                            @click="openStudentModal(record)"
-                                        >
-                                            {{ record.status_key === 'pending_grading' ? 'Nilai Esai' : 'Lihat Jawaban' }}
-                                        </button>
-                                        <span v-else class="text-xs text-muted-foreground">—</span>
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </RuangCard>
+                <template v-else>
+                    <RuangCard class="space-y-4 p-4 sm:p-5">
+                        <div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,14rem)]">
+                            <div class="space-y-1.5">
+                                <label for="filter-classes" class="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                    Filter Kelas
+                                </label>
+                                <SearchableSelect
+                                    id="filter-classes"
+                                    v-model="selectedClasses"
+                                    :options="classOptions"
+                                    multiple
+                                    placeholder="Semua kelas"
+                                    search-placeholder="Cari kelas..."
+                                    aria-label="Filter berdasarkan kelas"
+                                />
+                            </div>
+                            <div class="space-y-1.5">
+                                <label for="filter-statuses" class="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                    Filter Status
+                                </label>
+                                <SearchableSelect
+                                    id="filter-statuses"
+                                    v-model="selectedStatuses"
+                                    :options="statusOptions"
+                                    multiple
+                                    placeholder="Semua status"
+                                    search-placeholder="Cari status..."
+                                    aria-label="Filter berdasarkan status pengerjaan"
+                                />
+                            </div>
+                            <div class="space-y-1.5">
+                                <label for="sort-by" class="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                    Urutkan
+                                </label>
+                                <div class="flex items-center gap-2">
+                                    <SearchableSelect
+                                        id="sort-by"
+                                        v-model="sortBy"
+                                        :options="sortOptions"
+                                        placeholder="Urutkan"
+                                        aria-label="Urutkan berdasarkan"
+                                    />
+                                    <button
+                                        type="button"
+                                        :aria-label="
+                                            sortDir === 'asc'
+                                                ? 'Arah urutan: naik. Klik untuk urutkan turun.'
+                                                : 'Arah urutan: turun. Klik untuk urutkan naik.'
+                                        "
+                                        :title="sortDir === 'asc' ? 'Urutan naik (A-Z / terkecil)' : 'Urutan turun (Z-A / terbesar)'"
+                                        class="inline-flex shrink-0 items-center justify-center rounded-lg border border-input bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                        @click="toggleSortDirection"
+                                    >
+                                        <ArrowUp v-if="sortDir === 'asc'" class="size-4" aria-hidden="true" />
+                                        <ArrowDown v-else class="size-4" aria-hidden="true" />
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3 text-xs text-muted-foreground">
+                            <p aria-live="polite">
+                                Menampilkan <span class="font-semibold text-foreground">{{ filteredStudentRecords.length }}</span> dari
+                                <span class="font-semibold text-foreground">{{ studentRecords.length }}</span> murid
+                            </p>
+                            <button
+                                v-if="hasActiveFilters"
+                                type="button"
+                                class="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                @click="resetFilters"
+                            >
+                                <RotateCcw class="size-3.5" aria-hidden="true" /> Reset filter
+                            </button>
+                        </div>
+                    </RuangCard>
+
+                    <RuangCard class="overflow-hidden p-0">
+                        <div v-if="!filteredStudentRecords.length" class="px-5 py-12 text-center">
+                            <ClipboardCheck class="mx-auto size-9 text-muted-foreground" aria-hidden="true" />
+                            <h2 class="mt-3 font-semibold text-foreground">Tidak ada murid yang cocok dengan filter yang dipilih.</h2>
+                            <p class="mt-1 text-sm text-muted-foreground">Ubah atau reset filter kelas dan status untuk melihat daftar murid lainnya.</p>
+                            <button
+                                v-if="hasActiveFilters"
+                                type="button"
+                                class="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                @click="resetFilters"
+                            >
+                                <RotateCcw class="size-4" aria-hidden="true" /> Reset filter
+                            </button>
+                        </div>
+
+                        <div v-else class="overflow-x-auto">
+                            <table class="w-full min-w-[44rem] text-left text-sm">
+                                <thead class="bg-muted/50 text-muted-foreground">
+                                    <tr>
+                                        <th scope="col" :aria-sort="ariaSort('name')" class="px-5 py-3 font-medium">
+                                            <button
+                                                type="button"
+                                                class="inline-flex items-center gap-1.5 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                                @click="toggleSort('name')"
+                                            >
+                                                <span>Murid</span>
+                                                <ArrowUp v-if="sortBy === 'name' && sortDir === 'asc'" class="size-3.5 text-primary" aria-hidden="true" />
+                                                <ArrowDown v-else-if="sortBy === 'name' && sortDir === 'desc'" class="size-3.5 text-primary" aria-hidden="true" />
+                                                <ArrowUpDown v-else class="size-3.5 opacity-60" aria-hidden="true" />
+                                            </button>
+                                        </th>
+                                        <th scope="col" :aria-sort="ariaSort('class')" class="px-5 py-3 font-medium">
+                                            <button
+                                                type="button"
+                                                class="inline-flex items-center gap-1.5 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                                @click="toggleSort('class')"
+                                            >
+                                                <span>Kelas</span>
+                                                <ArrowUp v-if="sortBy === 'class' && sortDir === 'asc'" class="size-3.5 text-primary" aria-hidden="true" />
+                                                <ArrowDown v-else-if="sortBy === 'class' && sortDir === 'desc'" class="size-3.5 text-primary" aria-hidden="true" />
+                                                <ArrowUpDown v-else class="size-3.5 opacity-60" aria-hidden="true" />
+                                            </button>
+                                        </th>
+                                        <th scope="col" :aria-sort="ariaSort('status')" class="px-5 py-3 font-medium">
+                                            <button
+                                                type="button"
+                                                class="inline-flex items-center gap-1.5 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                                @click="toggleSort('status')"
+                                            >
+                                                <span>Status</span>
+                                                <ArrowUp v-if="sortBy === 'status' && sortDir === 'asc'" class="size-3.5 text-primary" aria-hidden="true" />
+                                                <ArrowDown v-else-if="sortBy === 'status' && sortDir === 'desc'" class="size-3.5 text-primary" aria-hidden="true" />
+                                                <ArrowUpDown v-else class="size-3.5 opacity-60" aria-hidden="true" />
+                                            </button>
+                                        </th>
+                                        <th scope="col" :aria-sort="ariaSort('score')" class="px-5 py-3 font-medium">
+                                            <button
+                                                type="button"
+                                                class="inline-flex items-center gap-1.5 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                                @click="toggleSort('score')"
+                                            >
+                                                <span>Nilai</span>
+                                                <ArrowUp v-if="sortBy === 'score' && sortDir === 'asc'" class="size-3.5 text-primary" aria-hidden="true" />
+                                                <ArrowDown v-else-if="sortBy === 'score' && sortDir === 'desc'" class="size-3.5 text-primary" aria-hidden="true" />
+                                                <ArrowUpDown v-else class="size-3.5 opacity-60" aria-hidden="true" />
+                                            </button>
+                                        </th>
+                                        <th scope="col" class="px-5 py-3 text-right font-medium">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-border">
+                                    <tr v-for="record in filteredStudentRecords" :key="record.student_id" class="hover:bg-muted/30">
+                                        <td class="px-5 py-4">
+                                            <p class="font-medium text-foreground">{{ record.student_name }}</p>
+                                            <p class="text-xs text-muted-foreground">{{ record.student_email }}</p>
+                                        </td>
+                                        <td class="px-5 py-4 text-muted-foreground">
+                                            {{ record.class_names.length ? record.class_names.join(', ') : '—' }}
+                                        </td>
+                                        <td class="px-5 py-4">
+                                            <RuangBadge :variant="statusBadgeVariant(record.status_key)">
+                                                {{ record.status_label }}
+                                            </RuangBadge>
+                                        </td>
+                                        <td class="whitespace-nowrap px-5 py-4 font-semibold text-foreground">
+                                            <template v-if="record.final_score !== null">
+                                                {{ record.final_score }} / {{ record.max_score }}
+                                            </template>
+                                            <span v-else class="text-muted-foreground">—</span>
+                                        </td>
+                                        <td class="px-5 py-4 text-right">
+                                            <button
+                                                v-if="record.essay_answers.length > 0"
+                                                type="button"
+                                                class="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
+                                                @click="openStudentModal(record)"
+                                            >
+                                                {{ record.status_key === 'pending_grading' ? 'Nilai Esai' : 'Lihat Jawaban' }}
+                                            </button>
+                                            <span v-else class="text-xs text-muted-foreground">—</span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </RuangCard>
+                </template>
             </template>
 
             <!-- View 1: All Published Quizzes Listing -->
